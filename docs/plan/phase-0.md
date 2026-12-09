@@ -40,7 +40,9 @@ Scope reminders (see CLAUDE.md): single user, English only, `user_id` on every t
 - **Done.** Results: sign-in works; 4 calendars (3 VEVENT, 1 VTODO list named with a ⚠️); create/read/delete works; sync-token works.
 - Timing: each CalDAV call takes ~1–3 s (sign-in ~2 s, calendar discovery ~1.5 s, write ~3 s). To stay under 10 s per request,
   store calendar URLs in `calendars.icloud_url` (skip discovery) and pull with sync tokens.
-- Tasks: the only VTODO list is iCloud's legacy one (⚠️ marker), which upgraded iPhone Reminders does not read. Decide where tasks go before building task sync.
+- Tasks: the only VTODO list is iCloud's legacy one (⚠️ marker), which upgraded iPhone Reminders does not read. - Verified with the real iPhone (`scripts/icloud_manual_check.py`): event pushed from here appeared on the phone; event added on the phone was picked up by a sync-token fetch (as NEW, only that object); both deleted.
+- Calendars live on a per-account host (e.g. `p51-caldav.icloud.com`), not `caldav.icloud.com`: open saved calendar URLs with a client on that host.
+- **Decided (owner):** tasks live in Talkendar only for now (no iCloud sync); revisit later.
 
 ## Step 5 — Preview deploy (needs: Vercel account)
 - Confirm with current Vercel docs / `vercel dev` how `/api/*` reaches the FastAPI app in a Next.js project (file-based `api/index.py` only serves `/api` by default, so a rewrite or Vercel Services is likely needed).
