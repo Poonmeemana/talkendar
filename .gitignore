@@ -47,3 +47,6 @@ __pycache__/
 *.pyc
 .pytest_cache/
 scripts/.icloud_check_state.json
+
+.vercel
+.env*

@@ -1,0 +1,10 @@
+# Never upload secrets or local environments
+.env
+.env.*
+!.env.example
+.venv/
+node_modules/
+.next/
+scripts/.icloud_check_state.json
+**/__pycache__/
+.pytest_cache/

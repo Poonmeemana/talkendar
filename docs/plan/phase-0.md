@@ -45,6 +45,11 @@ Scope reminders (see CLAUDE.md): single user, English only, `user_id` on every t
 - **Decided (owner):** tasks live in Talkendar only for now (no iCloud sync); revisit later.
 
 ## Step 5 — Preview deploy (needs: Vercel account)
-- Confirm with current Vercel docs / `vercel dev` how `/api/*` reaches the FastAPI app in a Next.js project (file-based `api/index.py` only serves `/api` by default, so a rewrite or Vercel Services is likely needed).
-- `vercel` preview; check `/` and `/api/health`; set env vars in Vercel.
-- **User action:** `vercel login` and link the project.
+- **Done.** Vercel Services (beta, free on Hobby) in `vercel.json`: service `web` (Next.js, root `.`) and service `api`
+  (FastAPI, root `.`, entrypoint `api.index:app`). Rewrites send `/api/(.*)` to `api` (full path kept) and the rest to `web`.
+  Repo layout unchanged; helper modules under `/api` do not become separate functions.
+- `regions: ["sin1"]` (Singapore, next to Neon). First deploy defaulted to `iad1` (Washington) before this was set.
+- `.vercelignore` keeps `.env*`, `.venv`, `node_modules` out of uploads. Python bundle ~39 MB (limit 500 MB).
+- Previews are behind Vercel Authentication. The production domain `talkendar.vercel.app` is public (placeholder + `/api/health` only).
+- Local dev unchanged (`next dev` + uvicorn); `vercel dev --local` should also run both services but is untested.
+- Not done yet: Vercel env vars (no endpoint needs them yet) and access control for production (see open questions).

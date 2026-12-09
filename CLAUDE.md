@@ -55,4 +55,4 @@ Current phase plan: `docs/plan/phase-0.md`.
 - Backend dev: `uvicorn api.index:app --reload --port 8000`
 - DB migrate + owner row: `.venv/Scripts/python scripts/db_setup.py` (new migration: `.venv/Scripts/alembic revision --autogenerate -m "..."`, then check its Postgres SQL)
 - Tests: `pytest` and `npm test`
-- Deploy: `vercel` (preview), `vercel --prod`
+- Deploy: `npx vercel deploy` (preview), `npx vercel deploy --prod`. Routing and region live in `vercel.json` (Vercel Services: `web` + `api`, region `sin1`). Preview URLs are protected: test them with `npx vercel curl <url>`.
