@@ -28,7 +28,7 @@ A web calendar you talk to. Adding an event on the iPhone takes too many taps; h
 - The AI assistant never writes data directly: it calls tools; create/update/delete need a user confirm.
 
 ## Plan
-Current phase plan: `docs/plan/phase-0.md`.
+Current phase plan: `docs/plan/phase-2.md` (Phases 0–1 done).
 
 ## Repo layout
 ```
