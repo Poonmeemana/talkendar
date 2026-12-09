@@ -1,0 +1,120 @@
+"""The calendar assistant: Gemini decides which calendar tools to call; the tools compute the facts.
+
+Privacy: the model only ever sees the owner's messages and `agent_tools` output (titles and times; never
+notes). Safety: no tool writes; the assistant cannot change the calendar.
+Time: every request must finish in < 10 s, so the loop has a budget and each model call a cap.
+"""
+import time as _time
+import uuid
+from datetime import datetime, timedelta, timezone
+from typing import Callable
+from zoneinfo import ZoneInfo
+
+from sqlalchemy.orm import Session
+
+from api.services import agent_tools as tools
+from api.services.gemini import GeminiError
+from api.services.owner import user_tz
+
+MAX_ROUNDS = 4  # model calls per question
+MAX_TURNS = 11  # last 5 exchanges + the new question
+MAX_CHARS = 2000
+CALL_CAP_S = 4.0  # longest single model call
+MIN_CALL_S = 1.5  # don't start a model call with less time than this left
+CUT_SHORT = "That took too long, so the answer was cut short. Try a narrower question."
+NO_ANSWER = "The assistant gave no answer. Try asking again."
+
+Model = Callable[[list, str, list, float], dict]
+
+
+class BadRequest(ValueError):
+    pass
+
+
+def system_prompt(now: datetime, tz_name: str) -> str:
+    local = now.astimezone(ZoneInfo(tz_name))
+    return f"""You are the assistant inside Talkendar, the owner's personal calendar.
+Now: {local:%A %Y-%m-%d}, {local:%H:%M}, timezone {tz_name}. Tomorrow is {local + timedelta(days=1):%A %Y-%m-%d}.
+Rules:
+- Use the tools for every fact about the calendar. Never guess or invent events, dates or times.
+- Numeric dates the owner types are DD/MM (23/12 is 23 December). Weeks start on Monday.
+- In answers write dates like "Thu 10 Dec" and times in 24-hour form like "14:00".
+- Tool ranges are inclusive local days in YYYY-MM-DD.
+- Answer briefly in plain text. Use short "- " lists for several items, in date order. No tables, no headings.
+- You cannot add, change or delete events yet. If asked to, say so and suggest typing the event in the box.
+- If a tool returns an error, fix the arguments and try again once."""
+
+
+def _contents(messages: list) -> list:
+    if not isinstance(messages, list) or not messages:
+        raise BadRequest("messages must be a non-empty list")
+    out = []
+    for m in messages:
+        role, text = (m or {}).get("role"), (m or {}).get("text")
+        if role not in ("user", "assistant"):
+            raise BadRequest("role must be user or assistant")
+        if not isinstance(text, str) or not text.strip():
+            raise BadRequest("each message needs text")
+        if len(text) > MAX_CHARS:
+            raise BadRequest(f"a message is longer than {MAX_CHARS} characters")
+        out.append({"role": "user" if role == "user" else "model", "parts": [{"text": text.strip()}]})
+    if out[-1]["role"] != "user":
+        raise BadRequest("the last message must be from the user")
+    out = out[-MAX_TURNS:]
+    while out and out[0]["role"] != "user":
+        out.pop(0)
+    return out
+
+
+def chat(session: Session, user_id: uuid.UUID, messages: list, model: Model, now: datetime | None = None,
+         budget_s: float = 8.0, clock: Callable[[], float] = _time.monotonic) -> dict:
+    contents = _contents(messages)
+    now = now or datetime.now(timezone.utc)
+    tz_name = user_tz(session, user_id)
+    today = now.astimezone(ZoneInfo(tz_name)).date()
+    system = system_prompt(now, tz_name)
+    start = clock()
+    used: list[str] = []
+
+    def ask() -> dict:
+        retried = False
+        while True:
+            left = budget_s - (clock() - start)
+            if left < MIN_CALL_S:
+                return {}
+            try:
+                return model(contents, system, tools.DECLARATIONS, min(CALL_CAP_S, left))
+            except GeminiError as e:
+                if e.kind not in ("busy", "timeout") or retried:
+                    raise
+                retried = True
+
+    for _ in range(MAX_ROUNDS):
+        reply = ask()
+        if not reply:
+            return {"reply": CUT_SHORT, "used_tools": used, "proposals": []}
+        parts = reply.get("parts") or []
+        calls = [p["functionCall"] for p in parts if isinstance(p, dict) and p.get("functionCall")]
+        if not calls:
+            text = "".join(p.get("text", "") for p in parts if isinstance(p, dict) and not p.get("thought"))
+            text = text.strip().lstrip(".:,;").strip()
+            return {"reply": text or NO_ANSWER, "used_tools": used, "proposals": []}
+        contents.append({"role": "model", "parts": parts})  # sent back unchanged (keeps thought signatures)
+        responses = []
+        for c in calls:
+            name = c.get("name", "")
+            used.append(name)
+            result = tools.run(session, user_id, name, c.get("args") or {}, today=today)
+            response = {"name": name, "response": result}
+            if c.get("id"):
+                response["id"] = c["id"]
+            responses.append({"functionResponse": response})
+        contents.append({"role": "user", "parts": responses})
+    return {"reply": CUT_SHORT, "used_tools": used, "proposals": []}
+
+
+def daily_reset(now: datetime, tz_name: str) -> str:
+    """When the free daily limit resets (midnight Pacific), as HH:MM in the owner's timezone."""
+    pacific = now.astimezone(ZoneInfo("America/Los_Angeles"))
+    midnight = (pacific + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return midnight.astimezone(ZoneInfo(tz_name)).strftime("%H:%M")

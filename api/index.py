@@ -12,17 +12,19 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from api.db import default_sessionmaker
 from api.deps import get_session
-from api.routes import calendars, events, sync
+from api.routes import calendars, chat, events, sync
 from api.services import auth
 
 app = FastAPI(title="Talkendar API", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
 app.state.sessionmaker = None  # tests swap in their own
 app.state.icloud = None  # tests swap in a fake iCloud factory
+app.state.model = None  # tests swap in a fake Gemini
 
 PUBLIC = {"/api/health", "/api/auth/login", "/api/auth/logout"}
 app.include_router(events.router)
 app.include_router(calendars.router)
 app.include_router(sync.router)
+app.include_router(chat.router)
 
 
 def sessions() -> sessionmaker[Session]:

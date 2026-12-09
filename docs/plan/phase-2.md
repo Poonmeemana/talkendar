@@ -81,6 +81,16 @@ all_day, calendar name, recurring, due, priority. No notes, no iCloud ids.
 - Tests with a scripted fake model: tool routing, round cap, budget, errors, and a privacy test that
   inspects every request sent to the fake model for notes.
 
+- **Done.** `api/services/gemini.py` (HTTPS client: key in header, errors sorted into config / busy /
+  timeout / rate_minute / rate_day / other), `api/services/agent.py` (loop: max 4 model calls, 8 s budget,
+  each call capped at 4 s, one retry on busy/timeout, last 11 messages, 2000 chars each),
+  `api/routes/chat.py` (`POST /api/chat`; plain-English errors; 429 for limits with the reset time in
+  Bangkok time; the session is rolled back, so a chat can't write).
+- 40 tests with a scripted fake model; deliberate bugs (no retry, no budget, no round cap, dropped call ids,
+  no date in the prompt) were each caught. Tests never reach Google (`GEMINI_API_KEY` removed in conftest).
+- Real Gemini on fake in-memory events: 4 questions answered in 1.6–2.5 s each, right tool each time,
+  notes never sent.
+
 ## Step 3 — Proposals and Confirm
 - Write tools: `propose_create(sentence or fields)`, `propose_update(event_id, changes)`,
   `propose_delete(event_id)`. They validate (event exists, belongs to the owner, not `edit_blocked`,
