@@ -1,0 +1,40 @@
+# Phase 0 — foundation
+
+Goal: a repo that runs locally and on Vercel, a tested English parser, a DB schema ready for multi-user, and proof that iCloud CalDAV works with the owner's account. No real UI yet.
+
+Scope reminders (see CLAUDE.md): single user, English only, `user_id` on every table, iCloud credentials from `.env`.
+
+## Step 1 — Scaffold (no accounts needed)
+- `git init`, `.gitignore` (node, Python, `.env*` except `.env.example`), `.env.example`.
+- Next.js App Router + TypeScript + Tailwind at the repo root; vitest with one sample test; `npm test` runs vitest.
+- FastAPI app in `api/index.py` with `GET /api/health` → `{"ok": true}`. Routes are declared with the `/api` prefix.
+- Python 3.12 pinned (`.python-version`), `requirements.txt`, pytest with a health test.
+- Local dev: `next.config` rewrites `/api/:path*` → `http://127.0.0.1:8000/api/:path*` in development only.
+- Done when: `npm test`, `pytest`, `npm run build` pass, and `/api/health` answers through the Next dev server.
+
+## Step 2 — English parser (`lib/parser.ts`, no accounts needed)
+- `parse(text, now, tz = "Asia/Bangkok")` returns
+  `{ kind: "event" | "task", title, start, end, allDay, rrule, due, priority, confidence }` (times as UTC ISO strings).
+- `chrono-node` English, with custom rules on top:
+  - numeric dates are always `DD/MM` / `DD/MM/YYYY` (never US order); a past `DD/MM` rolls to next year
+  - shorthands: `tmr`/`tmrw`, `tdy`, `next Fri`, `this Sat`
+  - times: `2pm`, `2:30pm`, `14:00`, `noon`, ranges like `2-4pm`; default duration 1 h, no time → all-day
+  - recurrence: `every Mon Wed`, `every day`, `every week`, `weekdays` → RRULE
+  - tasks: `by Fri` → task with due date; `!high` / `!med` / `!low` → priority
+  - title = input with the date/time/recurrence/priority words removed
+  - `confidence` low when nothing date-like was found (LLM fallback hook comes later)
+- Tests: 60+ phrases in `tests/parser.test.ts`, with a fixed `now` and zone.
+
+## Step 3 — Database (needs: Neon account)
+- SQLAlchemy 2 models: `users`, `calendars`, `events` (title, notes, start/end UTC, all_day, rrule, kind, due, priority, iCloud UID/href/etag), each with `user_id`.
+- Alembic initial migration; owner row seeded from `OWNER_USER_ID`.
+- **User action:** create a free Neon project and paste the connection string into `.env` as `DATABASE_URL`.
+
+## Step 4 — iCloud smoke test (needs: app-specific password)
+- `scripts/icloud_smoke_test.py`: connect to `https://caldav.icloud.com`, list calendars, create → read → delete one test event. Never prints the password.
+- **User action:** create an app-specific password at appleid.apple.com, put `ICLOUD_USERNAME` and `ICLOUD_APP_PASSWORD` in `.env`.
+
+## Step 5 — Preview deploy (needs: Vercel account)
+- Confirm with current Vercel docs / `vercel dev` how `/api/*` reaches the FastAPI app in a Next.js project (file-based `api/index.py` only serves `/api` by default, so a rewrite or Vercel Services is likely needed).
+- `vercel` preview; check `/` and `/api/health`; set env vars in Vercel.
+- **User action:** `vercel login` and link the project.
