@@ -23,8 +23,6 @@ from api.services.owner import ensure_owner  # noqa: E402
 def main() -> None:
     url = make_url(database_url())
     print(f"Database: {url.drivername} on {url.host}")
-    if url.host and "neon.tech" in url.host and "-pooler" not in url.host:
-        print("  note: this is Neon's direct host; for the app, prefer the pooled one (host contains '-pooler').")
 
     cfg = Config(str(ROOT / "alembic.ini"))
     cfg.set_main_option("script_location", str(ROOT / "alembic"))
