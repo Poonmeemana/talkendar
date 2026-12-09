@@ -32,6 +32,16 @@ Facts checked on Google's docs (2026-12-09; ai.google.dev now redirects to aistu
 - Decide from the result: official SDK (`google-genai`) vs. plain HTTPS calls. Pick the one with the smaller
   deploy and simpler code; add one dependency at most, with a one-line reason.
 
+- **Done (2026-12-09).** `scripts/gemini_smoke_test.py` (fake events only). Both `generateContent`
+  (`functionDeclarations` / `functionCall` / `functionResponse`) and the Interactions API work with
+  `gemini-3.5-flash-lite`; the model called `list_events` with the right dates and answered from the result.
+- Speed: usually 0.8–0.9 s per call, but first calls took 8.7–10.4 s once and one call got
+  `503 UNAVAILABLE` ("high demand"). Step 2 must cap each model call (~4 s), retry once, and fail with a
+  plain message, to stay under 10 s.
+- **Decision:** `generateContent` over plain HTTPS with Python's standard library: no new dependency, and
+  stateless (the browser sends the conversation; nothing is stored at Google between calls, unlike the
+  Interactions API's `previous_interaction_id`). No SDK.
+
 ## Step 1 — Calendar tools (plain Python, no AI)
 Deterministic answers come from code, not from the model. Each tool takes local dates in the owner's
 timezone and returns small JSON built by one serializer, `for_model(item)`: id, kind, title, start, end,
