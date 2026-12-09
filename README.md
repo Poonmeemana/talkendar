@@ -25,8 +25,6 @@ Dates are day first (`23/12` is 23 December). Times are shown in `Asia/Bangkok` 
 - **Next 7 days.** A strip with a dot on busy days; tap a day to show only that day.
 - **Month view** as a second screen.
 - **Two-way iCloud sync.** New events are pushed to iCloud as you save them. Changes made on the iPhone are pulled in when the app opens, when you return to it, and every 2 minutes while it's open.
-- **Tasks** (`by Fri`, `!high`) stay in Talkendar and are not sent to the iPhone.
-- **One password login**, with a signed 90-day cookie, a lockout after 5 wrong tries, and "Log out on all devices".
 
 ### Asking the calendar
 
@@ -43,11 +41,6 @@ The same box answers questions. The preview switches to **Ask Talkendar** when t
 Everything else is a new event or task.
 
 - **Answers** come from a Gemini model (free tier) that calls calendar tools: list events, search by title, free days, free time slots, and a summary of a period. The tools compute the facts; the model only words the answer.
-- **Event chips** under each answer open the events it mentions.
-- **Changes need your Confirm.** Asking to add, move, rename or delete gives a card with Confirm / Cancel; nothing is saved until you confirm, and Undo works as usual. Deleting 3 or more events is one card listing every event, with a second confirm. Repeating events can be renamed or deleted, not re-timed.
-- **Only the latest question and answer** show; earlier ones fold under "Show N earlier". Follow-up questions remember the last 5 exchanges. Nothing is stored on the server.
-- **20 questions a day** (counted on your local day, only answered questions). The Ask card shows how many are left.
-- **Privacy:** the model sees event titles, dates, times and calendar names, never notes. Google may use free-tier content to improve its products.
 
 ## Stack
 
