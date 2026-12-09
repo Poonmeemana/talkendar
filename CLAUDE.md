@@ -53,5 +53,6 @@ Current phase plan: `docs/plan/phase-0.md`.
 - Dev: run the backend and the frontend together; Next.js forwards `/api/*` to `:8000` in development
 - Frontend dev: `npm run dev`
 - Backend dev: `uvicorn api.index:app --reload --port 8000`
+- DB migrate + owner row: `.venv/Scripts/python scripts/db_setup.py` (new migration: `.venv/Scripts/alembic revision --autogenerate -m "..."`, then check its Postgres SQL)
 - Tests: `pytest` and `npm test`
 - Deploy: `vercel` (preview), `vercel --prod`

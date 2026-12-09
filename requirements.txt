@@ -1,1 +1,8 @@
 fastapi==0.124.4
+# ORM + migrations (stack choice in CLAUDE.md)
+sqlalchemy==2.1.10
+alembic==1.20.1
+# Postgres driver for Neon; binary wheels so Vercel needs no compiler
+psycopg[binary]==3.3.10
+# loads .env in local dev (Vercel injects env vars itself)
+python-dotenv==1.2.4
