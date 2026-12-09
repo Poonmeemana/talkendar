@@ -14,7 +14,7 @@ Scope reminders (see CLAUDE.md): single user, English only, `user_id` on every t
 
 ## Step 2 — English parser (`lib/parser.ts`, no accounts needed)
 - `parse(text, now, tz = "Asia/Bangkok")` returns
-  `{ kind: "event" | "task", title, start, end, allDay, rrule, due, priority, confidence }` (times as UTC ISO strings).
+  `{ kind: "event" | "task", title, start, end, allDay, rrule, due, priority, confidence }` (timed values are UTC ISO strings; all-day values and date-only dues are local `YYYY-MM-DD`, all-day end exclusive). **Done.**
 - `chrono-node` English, with custom rules on top:
   - numeric dates are always `DD/MM` / `DD/MM/YYYY` (never US order); a past `DD/MM` rolls to next year
   - shorthands: `tmr`/`tmrw`, `tdy`, `next Fri`, `this Sat`
@@ -23,7 +23,8 @@ Scope reminders (see CLAUDE.md): single user, English only, `user_id` on every t
   - tasks: `by Fri` → task with due date; `!high` / `!med` / `!low` → priority
   - title = input with the date/time/recurrence/priority words removed
   - `confidence` low when nothing date-like was found (LLM fallback hook comes later)
-- Tests: 60+ phrases in `tests/parser.test.ts`, with a fixed `now` and zone.
+- Tests: 70+ phrases in `tests/parser.test.ts`, with a fixed `now` (Wed 9 Dec 2026 10:00 Bangkok) and zone.
+- Known limits: `at 7` means 7am; `next Fri` said on a Wednesday is the Friday of next week (chrono's reading).
 
 ## Step 3 — Database (needs: Neon account)
 - SQLAlchemy 2 models: `users`, `calendars`, `events` (title, notes, start/end UTC, all_day, rrule, kind, due, priority, iCloud UID/href/etag), each with `user_id`.
