@@ -154,7 +154,7 @@ def to_output(row: Event) -> dict[str, Any]:
         "due": row.due_date.isoformat() if row.due_date else iso(row.due_at),
         "priority": row.priority, "calendar_id": str(row.calendar_id) if row.calendar_id else None,
         "completed_at": iso(row.completed_at),
-        "synced": not row.needs_push, "sync_error": row.push_error,
+        "synced": not row.needs_push, "sync_error": row.push_error, "edit_blocked": row.edit_blocked,
     }
 
 

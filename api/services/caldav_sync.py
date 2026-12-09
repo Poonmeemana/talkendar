@@ -163,8 +163,224 @@ class ICloud:
                         problems.append(f"{str(cal.url).rstrip('/').rsplit('/', 1)[-1]}: {type(e).__name__}")
         return out, problems
 
+    def changes(self, url: str, token: str | None) -> tuple[list[tuple[str, str | None]], list[str], str, bool]:
+        """(changed [(href, etag)], deleted [href], new token, full). Lists only; no event data."""
+        cal = self.client.calendar(url=url)
+        full = token is None
+        try:
+            if token:
+                res = cal.get_objects_by_sync_token(sync_token=token, load_objects=False, disable_fallback=True)
+            else:
+                res = cal.get_objects_by_sync_token(load_objects=False)
+        except Exception:
+            if full:
+                raise
+            res, full = cal.get_objects_by_sync_token(load_objects=False), True  # token no longer valid
+        items = [(str(o.url), (o.props or {}).get("{DAV:}getetag")) for o in res.objects]
+        return items, [str(u) for u in res.deleted_urls], res.sync_token, full
+
+    def fetch(self, url: str, hrefs: list[str]) -> list[tuple[str, str | None, str]]:
+        """One REPORT for many events (~1 s for 150 on iCloud)."""
+        from caldav.lib.url import URL
+
+        objs = self.client.calendar(url=url).calendar_multiget([URL.objectify(h) for h in hrefs])
+        return [(str(o.url), (o.props or {}).get("{DAV:}getetag"), o.data) for o in objs]
+
     def _etag(self, url: str) -> str | None:
         body = '<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:getetag/></d:prop></d:propfind>'
         r = self.client.request(url, "PROPFIND", body, {"Depth": "0", "Content-Type": "application/xml"})
         m = re.search(r"<[^>]*getetag[^>]*>([^<]+)<", r.raw if isinstance(r.raw, str) else r.raw.decode())
         return m.group(1) if m else None
+
+
+# ---------- pull ----------
+
+READ_ONLY_EXCEPTIONS = "has changed or deleted occurrences made on the iPhone; edit it there for now"
+READ_ONLY_RRULE = "uses a repeat rule Talkendar can't read yet; edit it on the iPhone"
+
+
+def _path(href: str) -> str:
+    return urlsplit(href).path
+
+
+def from_vevent(ev, default_tz: str) -> tuple[dict, str | None]:
+    """iCalendar VEVENT -> Event column values, plus a reason to block edits (or None)."""
+    from datetime import date as date_t
+    from datetime import time, timedelta
+
+    from api.services import events as evs
+
+    blocked = None
+    cols = {"kind": "event", "title": (str(ev.get("summary") or "").strip() or "(no title)")[:evs.MAX_TITLE],
+            "notes": str(ev["description"]) if ev.get("description") else None,
+            "start_at": None, "end_at": None, "start_date": None, "end_date": None, "rrule": None}
+    start = ev["dtstart"].dt
+    end = ev["dtend"].dt if ev.get("dtend") else None
+    duration = ev["duration"].dt if ev.get("duration") else None
+
+    if not isinstance(start, datetime):  # all-day
+        if isinstance(end, datetime):
+            end = end.date()
+        end = end or (start + duration if duration else start + timedelta(days=1))
+        if end <= start:
+            end = start + timedelta(days=1)
+        cols.update(all_day=True, start_date=start, end_date=end, timezone=default_tz)
+        rule_start = datetime.combine(start, time())
+    else:
+        tz_name = getattr(start.tzinfo, "key", None) if start.tzinfo else None
+        try:
+            ZoneInfo(tz_name) if tz_name else None
+        except Exception:
+            tz_name = None
+        tz_name = tz_name or default_tz
+        if start.tzinfo is None:  # floating time: the user's timezone
+            start = start.replace(tzinfo=ZoneInfo(default_tz))
+        if isinstance(end, datetime):
+            end = end if end.tzinfo else end.replace(tzinfo=start.tzinfo)
+        else:
+            end = start + duration if duration else start
+        cols.update(all_day=False, start_at=start.astimezone(timezone.utc),
+                    end_at=max(end, start).astimezone(timezone.utc), timezone=tz_name)
+        rule_start = start.astimezone(ZoneInfo(tz_name))
+
+    if ev.get("rrule"):
+        rrule = ev["rrule"].to_ical().decode()
+        try:
+            evs._rule(rrule, rule_start)
+            cols["rrule"] = rrule
+        except evs.Invalid:
+            blocked = READ_ONLY_RRULE  # shown as a single event; never rewritten
+    if ev.get("exdate") or ev.get("rdate"):
+        blocked = READ_ONLY_EXCEPTIONS
+    return cols, blocked
+
+
+def _modified(ev) -> datetime | None:
+    for key in ("last-modified", "dtstamp"):
+        if ev.get(key):
+            return utc(ev[key].dt)
+    return None
+
+
+def _apply_remote(session: Session, user_id, cal: Calendar, by_path: dict, by_uid: dict, href: str,
+                  etag: str | None, data: str, default_tz: str) -> bool:
+    try:
+        vevents = [c for c in ICal.from_ical(data).walk() if c.name == "VEVENT"]
+    except Exception:
+        return False
+    master = next((v for v in vevents if not v.get("recurrence-id")), None)
+    if master is None or not master.get("dtstart"):
+        return False
+    uid = str(master.get("uid") or href)
+    row = by_path.get(_path(href)) or by_uid.get(uid)
+
+    if row is not None and row.needs_push:  # both sides changed: newest wins
+        remote_mod, local_mod = _modified(master), utc(row.updated_at)
+        if row.deleted_at is not None or (remote_mod and local_mod and local_mod > remote_mod):
+            row.icloud_href, row.icloud_etag = href, etag  # our push will overwrite this version
+            return False
+
+    cols, blocked = from_vevent(master, default_tz)
+    if len(vevents) > 1:
+        blocked = READ_ONLY_EXCEPTIONS
+    if row is None:
+        row = Event(user_id=user_id)
+        session.add(row)
+    for key, value in cols.items():
+        setattr(row, key, value)
+    row.calendar_id, row.icloud_uid, row.icloud_href, row.icloud_etag = cal.id, uid, href, etag
+    row.needs_push, row.push_error, row.edit_blocked, row.deleted_at = False, None, blocked, None
+    by_path[_path(href)] = row
+    by_uid[uid] = row
+    return True
+
+
+def pull(session: Session, user_id: uuid.UUID, cloud_for_base, budget_s: float = 8.0, clock=None,
+         batch: int = 100) -> dict:
+    """Bring iCloud changes in (per calendar, since its sync token), then push pending local changes.
+    Stops before the budget; returns more=True so the client calls again. A calendar's token is saved
+    only when all its changes are in, so an interrupted run resumes safely (already-current rows are
+    skipped by etag)."""
+    import time as _time
+
+    from api.models import User
+
+    clock = clock or _time.monotonic
+    deadline = clock() + budget_s
+    out = {"changed": 0, "deleted": 0, "pushed": 0, "more": False, "errors": []}
+    user = session.get(User, user_id)
+    default_tz = user.timezone if user else "Asia/Bangkok"
+    clouds: dict[str, object] = {}
+
+    def cloud(url: str):
+        base = base_of(url)
+        if base not in clouds:
+            clouds[base] = cloud_for_base(base)
+        return clouds[base]
+
+    cals = session.scalars(select(Calendar).where(Calendar.user_id == user_id, Calendar.icloud_url.is_not(None))).all()
+    # one query for all synced rows (not one per incoming event)
+    synced = session.scalars(select(Event).where(Event.user_id == user_id, Event.icloud_uid.is_not(None))).all()
+    by_uid = {r.icloud_uid: r for r in synced}
+    fetched_any = False
+    for cal in cals:
+        if fetched_any and clock() >= deadline:  # always make some progress per call
+            out["more"] = True
+            break
+        try:
+            items, deleted, token, full = cloud(cal.icloud_url).changes(cal.icloud_url, cal.sync_token)
+        except Exception as e:
+            out["errors"].append(f"{cal.name}: {type(e).__name__}")
+            continue
+        by_path = {_path(r.icloud_href): r for r in synced if r.calendar_id == cal.id and r.icloud_href}
+
+        gone = {_path(h) for h in deleted}
+        if full:  # token was lost: anything not listed no longer exists in iCloud
+            gone |= set(by_path) - {_path(h) for h, _ in items}
+        for p in gone:
+            row = by_path.pop(p, None)
+            if row is not None:
+                by_uid.pop(row.icloud_uid, None)
+                session.delete(row)
+                out["deleted"] += 1
+
+        to_fetch = [h for h, etag in items
+                    if not (_path(h) in by_path and etag and by_path[_path(h)].icloud_etag == etag)]
+        complete = True
+        for i in range(0, len(to_fetch), batch):
+            if i > 0 and clock() >= deadline:  # always make some progress
+                complete = False
+                break
+            try:
+                fetched = cloud(cal.icloud_url).fetch(cal.icloud_url, to_fetch[i:i + batch])
+            except Exception as e:
+                out["errors"].append(f"{cal.name}: {type(e).__name__}")
+                complete = False
+                break
+            fetched_any = True
+            for href, etag, data in fetched:
+                if _apply_remote(session, user_id, cal, by_path, by_uid, href, etag, data, default_tz):
+                    out["changed"] += 1
+        session.flush()
+        if complete:
+            cal.sync_token = token
+        else:
+            out["more"] = True
+            break
+
+    if not out["more"]:
+        pending = session.scalars(select(Event).where(Event.user_id == user_id, Event.needs_push.is_(True),
+                                                      Event.kind == "event")).all()
+        for row in pending:
+            if clock() >= deadline:
+                out["more"] = True
+                break
+            cal = session.get(Calendar, row.calendar_id) if row.calendar_id else None
+            url = cal.icloud_url if cal else None
+            if not (url or row.icloud_href):
+                continue
+            push_event(session, row, cloud(row.icloud_href or url), url)
+            if row not in session or not row.needs_push:
+                out["pushed"] += 1
+    session.flush()
+    return out

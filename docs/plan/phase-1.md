@@ -39,6 +39,14 @@ for the visible range, every query filtered by `user_id`.
 - Time budget: stop before ~8 s and return `more: true`; the client calls again.
 - Conflict rule: newest change wins by `LAST-MODIFIED` / our `updated_at`.
 - Tests against a fake CalDAV client + one manual check with the real iPhone.
+- **Done.** `sync.pull()` + `POST /api/sync`; migration 0004 (`edit_blocked`). Lists changes per calendar
+  (href + etag only, ~1.7 s), skips rows whose etag already matches (incl. our own push echoes), fetches the rest
+  with one multiget REPORT per 100 (~1 s), deletes rows removed in iCloud; full listing when the token is lost.
+  Budget 8 s; a calendar's token is saved only when complete. Loading objects one by one took 94 s for 261 events.
+- Real account: 275 events imported in one call (8.3 s from the owner's PC); re-sync 0 changes in ~4 s; own push
+  not re-downloaded; delete clean.
+- Known limit: events with iPhone exceptions (EXDATE / moved occurrences) or unreadable RRULEs are imported but
+  read-only (`edit_blocked`); the occurrences deleted on the iPhone still show in Talkendar until exceptions are supported.
 
 ## Step 4 — UI (look to be agreed with the owner first)
 - Quick-add box: type → live parser preview ("Thu 23 Dec, 14:00–15:00, ที่ทำงาน") → Enter to save.

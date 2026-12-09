@@ -140,6 +140,8 @@ def create_event(body: EventIn, request: Request, session: Session = Depends(get
 def update_event(event_id: str, body: EventPatch, request: Request, session: Session = Depends(get_session),
                  user_id: uuid.UUID = Depends(current_user_id)):
     row = own_row(session, user_id, event_id)
+    if row.edit_blocked:
+        raise HTTPException(422, row.edit_blocked)
     data = {**ev.to_input(row), **body.model_dump(exclude_unset=True)}
     cols = columns_or_422(data, user_tz(session, user_id))
     resolve_calendar(session, user_id, cols)

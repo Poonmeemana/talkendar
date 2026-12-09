@@ -19,6 +19,8 @@ def db(monkeypatch):
     monkeypatch.setenv("APP_PASSWORD", PASSWORD)
     monkeypatch.setenv("SESSION_SECRET", SECRET)
     monkeypatch.setenv("OWNER_USER_ID", str(OWNER))
+    monkeypatch.delenv("ICLOUD_USERNAME", raising=False)  # tests must never reach the real iCloud
+    monkeypatch.delenv("ICLOUD_APP_PASSWORD", raising=False)
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)
     maker = sessionmaker(engine, expire_on_commit=False)
