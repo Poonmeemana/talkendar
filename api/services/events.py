@@ -136,8 +136,10 @@ def to_columns(data: dict[str, Any], default_tz: str) -> dict[str, Any]:
 def to_input(row: Event) -> dict[str, Any]:
     """Current row in API input shape (used to apply a PATCH and re-validate)."""
     out = to_output(row)
-    return {k: out[k] for k in ("kind", "title", "notes", "all_day", "start", "end", "rrule", "due",
-                                "priority", "calendar_id", "timezone")}
+    data = {k: out[k] for k in ("kind", "title", "notes", "all_day", "start", "end", "rrule", "due",
+                                "priority", "timezone")}
+    data["calendar_id"] = row.calendar_id  # keep the UUID (to_output gives a string)
+    return data
 
 
 def to_output(row: Event) -> dict[str, Any]:
@@ -152,6 +154,7 @@ def to_output(row: Event) -> dict[str, Any]:
         "due": row.due_date.isoformat() if row.due_date else iso(row.due_at),
         "priority": row.priority, "calendar_id": str(row.calendar_id) if row.calendar_id else None,
         "completed_at": iso(row.completed_at),
+        "synced": not row.needs_push, "sync_error": row.push_error,
     }
 
 

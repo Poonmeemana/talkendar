@@ -101,3 +101,5 @@ class Event(Timestamps, Base):
     icloud_href: Mapped[str | None] = mapped_column(Text)
     icloud_etag: Mapped[str | None] = mapped_column(Text)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # soft delete until pushed
+    needs_push: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())  # local change not in iCloud yet
+    push_error: Mapped[str | None] = mapped_column(Text)  # last push problem, shown in the UI

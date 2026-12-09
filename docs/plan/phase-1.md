@@ -27,6 +27,11 @@ for the visible range, every query filtered by `user_id`.
   so a save is one CalDAV call (~1–3 s), not discovery + call.
 - If iCloud fails, the row is still saved and marked "not synced"; the next sync retries.
 - Tests: ICS round-trip (timed, all-day, recurring, Thai titles); push logic against a fake CalDAV client.
+- **Done.** `api/services/caldav_sync.py`, `api/routes/calendars.py`; migration 0003 (`needs_push`, `push_error`).
+  Timed events go to iCloud with TZID (local wall time). Default calendar: ปฏิทิน until the owner picks one.
+  Verified on the real account: create, read back, edit, iPhone-side edit not overwritten (412 → kept pending), delete.
+  Discovery retries a calendar once and reports any it could not read (`skipped`), after one silent miss.
+  Not supported yet: moving a synced event to another calendar (422).
 
 ## Step 3 — Pull from iCloud
 - `POST /api/sync`: for each calendar, fetch changes since `calendars.sync_token`; insert/update rows by UID,
