@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
-from api.db import database_url, make_engine
+from api.db import app_database_url, database_url, make_engine
 from api.models import Base, Calendar, Event, User
 from api.services.owner import ensure_owner
 
@@ -154,3 +154,15 @@ def test_migrations_match_models(tmp_path):
     with create_engine(url).connect() as conn:
         diff = compare_metadata(MigrationContext.configure(conn), Base.metadata)
     assert diff == []
+
+
+def test_app_prefers_pooled_url(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@ep-x.neon.tech/db")
+    monkeypatch.setenv("DATABASE_URL_POOLED", "postgresql://u:p@ep-x-pooler.neon.tech/db")
+    assert app_database_url() == "postgresql+psycopg://u:p@ep-x-pooler.neon.tech/db"
+
+
+def test_app_falls_back_to_direct_url(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@ep-x.neon.tech/db")
+    monkeypatch.delenv("DATABASE_URL_POOLED", raising=False)
+    assert app_database_url() == "postgresql+psycopg://u:p@ep-x.neon.tech/db"

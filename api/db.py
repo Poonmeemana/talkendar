@@ -20,6 +20,11 @@ def database_url(raw: str | None = None) -> str:
     return url
 
 
+def app_database_url() -> str:
+    """The app uses Neon's pooled host when given; migrations use DATABASE_URL (direct)."""
+    return database_url(os.environ.get("DATABASE_URL_POOLED") or None)
+
+
 def make_engine(raw: str | None = None) -> Engine:
     url = database_url(raw)
     if url.startswith("postgresql"):
@@ -35,6 +40,6 @@ def get_session() -> Iterator[Session]:
     """FastAPI dependency: one session per request."""
     global _sessionmaker
     if _sessionmaker is None:
-        _sessionmaker = sessionmaker(make_engine(), expire_on_commit=False)
+        _sessionmaker = sessionmaker(make_engine(app_database_url()), expire_on_commit=False)
     with _sessionmaker() as session:
         yield session
