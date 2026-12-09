@@ -38,7 +38,7 @@ export function LoginForm() {
   }
 
   return (
-    <form onSubmit={submit} className="mt-6 flex flex-col gap-3">
+    <form onSubmit={submit} className="mt-7 flex flex-col gap-3">
       <input
         type="password"
         autoComplete="current-password"
@@ -48,12 +48,12 @@ export function LoginForm() {
         onChange={(e) => setPassword(e.target.value)}
         placeholder="Password"
         aria-label="Password"
-        className="rounded-md border border-neutral-300 px-3 py-2"
+        className="h-12 rounded-xl border border-border bg-background px-4 text-base placeholder:text-muted-foreground/70 focus:border-ring focus:ring-2 focus:ring-ring/30 focus:outline-none"
       />
-      <button type="submit" disabled={busy} className="rounded-md bg-neutral-900 px-3 py-2 text-white disabled:opacity-50">
+      <button type="submit" disabled={busy} className="h-12 rounded-xl bg-primary px-4 text-base font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
         {busy ? "Checking…" : "Log in"}
       </button>
-      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+      {error && <p role="alert" className="text-sm font-medium text-clash">{error}</p>}
     </form>
   );
 }

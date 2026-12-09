@@ -58,15 +58,15 @@ export function Home() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-xl px-4 pb-16 sm:px-6">
+    <main className="mx-auto w-full max-w-[720px] px-5 pb-16 sm:px-6">
       <AppHeader link={{ href: "/month", label: "Month" }} />
-      <div className="pt-4 sm:pt-10">
+      <div className="pt-8 sm:pt-12">
         <QuickAdd onAsk={ask} asking={askMutation.isPending} upcomingTitles={titles} />
       </div>
       <Conversation turns={turns} pending={askMutation.isPending} onOpen={openChip} onNew={() => setTurns([])} />
       {today && <Upcoming today={today} items={upcoming} onOpen={setOpen} />}
       <ItemDialog item={open} calendars={calendars.data ?? []} onClose={() => setOpen(null)} />
-      <footer className="mt-16 border-t border-border pt-4 text-muted-foreground">
+      <footer className="mt-20 border-t border-border pt-6 text-muted-foreground">
         <LogoutButtons />
       </footer>
     </main>
@@ -90,15 +90,15 @@ function Upcoming({
   return (
     <div className="mt-10">
       <WeekStrip today={today} selected={day} busy={busy} onSelect={setDay} />
-      <div className="mt-6 flex items-baseline justify-between">
-        <h2 className="text-xl font-bold tracking-tight">{day ? formatDay(day) : "Upcoming"}</h2>
+      <div className="mt-12 flex items-baseline justify-between">
+        <h2 className="text-[1.75rem] font-bold tracking-tight">{day ? formatDay(day) : "Upcoming"}</h2>
         {day && (
-          <button type="button" onClick={() => setDay(null)} className="text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring">
+          <button type="button" onClick={() => setDay(null)} className="rounded text-sm text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring">
             Show all
           </button>
         )}
       </div>
-      <div className="mt-2">
+      <div className="mt-3">
         {events.isPending ? (
           <p className="py-6 text-sm text-muted-foreground">Loading…</p>
         ) : events.isError ? (

@@ -30,19 +30,19 @@ export function Conversation({
   const earlier = groups.length - 1;
   const showEarlier = openedAt === groups.length;
   return (
-    <section aria-label="Conversation with the assistant" className="mt-6 space-y-4">
+    <section aria-label="Conversation with the assistant" className="mt-6 space-y-5">
       {earlier > 0 && (
         <button
           type="button"
           aria-expanded={showEarlier}
           onClick={() => setOpenedAt(showEarlier ? -1 : groups.length)}
-          className="text-sm text-muted-foreground underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
+          className="rounded text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
         >
           {showEarlier ? "Hide earlier" : `Show ${earlier} earlier`}
         </button>
       )}
       {groups.map((group, g) => (
-        <div key={g} hidden={g < earlier && !showEarlier} className="space-y-4">
+        <div key={g} hidden={g < earlier && !showEarlier} className="space-y-3">
           {group.map((t, j) => <TurnView key={j} turn={t} onOpen={onOpen} />)}
         </div>
       ))}
@@ -51,7 +51,7 @@ export function Conversation({
         <button
           type="button"
           onClick={onNew}
-          className="text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
+          className="rounded text-sm text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
         >
           New question
         </button>
@@ -63,30 +63,30 @@ export function Conversation({
 function TurnView({ turn: t, onOpen }: { turn: Turn; onOpen: (chip: Chip) => void }) {
   if (t.role === "user") {
     return (
-      <p className="font-medium">
-        <span className="text-muted-foreground">You: </span>
+      <p className="text-lg font-semibold tracking-tight">
+        <span className="font-normal text-muted-foreground">You: </span>
         {t.text}
       </p>
     );
   }
   if (t.role === "error") {
     return (
-      <p role="alert" className="rounded-md bg-muted px-3 py-2 text-sm text-clash">
+      <p role="alert" className="card px-5 py-3.5 text-sm font-medium text-clash">
         {t.text}
       </p>
     );
   }
   return (
-    <div>
-      <p className="whitespace-pre-line leading-relaxed">{t.text}</p>
+    <div className="card px-5 py-5 sm:px-7 sm:py-6">
+      <p className="text-[1.05rem] whitespace-pre-line leading-relaxed">{t.text}</p>
       {t.events.length > 0 && (
-        <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Events in this answer">
+        <ul className="mt-4 flex flex-wrap gap-2" aria-label="Events in this answer">
           {t.events.map((c) => (
             <li key={`${c.id}-${c.date}`}>
               <button
                 type="button"
                 onClick={() => onOpen(c)}
-                className="h-7 max-w-[16rem] truncate rounded-full border border-border bg-card px-2.5 text-xs hover:border-foreground/50 focus-visible:outline-2 focus-visible:outline-ring"
+                className="h-9 max-w-[18rem] truncate rounded-full border border-border bg-card px-3.5 text-sm font-medium hover:border-primary/50 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
                 {c.title}
                 <span className="text-muted-foreground">
@@ -114,7 +114,7 @@ function Cards({ proposals }: { proposals: Proposal[] }) {
   const bulk = deletes.length >= 3;
   const singles = bulk ? proposals.filter((p) => p.action !== "delete") : proposals;
   return (
-    <div className="mt-3 space-y-2">
+    <div className="mt-5 space-y-3">
       {singles.map((p) => (
         <Card key={p.id} proposals={[p]} />
       ))}
@@ -172,35 +172,35 @@ function Card({ proposals }: { proposals: Proposal[] }) {
   const closed = status === "cancelled" || status === "undone";
   return (
     <div
-      className={`rounded-lg border bg-card px-4 py-3 ${bulk ? "border-clash/50" : "border-border"} ${closed ? "opacity-50" : ""}`}
+      className={`rounded-2xl border px-4 py-4 sm:px-5 ${bulk ? "border-clash/40 bg-red-50/60" : "border-border bg-background"} ${closed ? "opacity-50" : ""}`}
       aria-label={title}
     >
-      <p className="text-sm font-semibold">{title}</p>
+      <p className="text-base font-bold tracking-tight">{title}</p>
       {bulk ? (
-        <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm">
+        <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-[0.95rem] text-muted-foreground">
           {proposals.map((p) => (
             <li key={p.id}>{p.summary.replace(/^Delete\s/, "")}</li>
           ))}
         </ul>
       ) : (
-        <p className="mt-0.5 text-sm">{first.summary}</p>
+        <p className="mt-1 text-[0.95rem] text-muted-foreground">{first.summary}</p>
       )}
       {status === "open" && asking && (
-        <p className="mt-3 text-sm font-medium text-clash" role="alert">
+        <p className="mt-3 text-[0.8rem] font-medium text-clash" role="alert">
           Really delete {proposals.length} events? This also removes them from the iPhone.
         </p>
       )}
-      <div className="mt-3 flex flex-wrap items-center justify-end gap-2 [&_button]:whitespace-nowrap">
+      <div className="mt-4 flex flex-wrap items-center justify-end gap-2 [&_button]:whitespace-nowrap">
         {status === "open" && !asking && (
           <>
-            <button type="button" onClick={() => setStatus("cancelled")} className="h-8 rounded-md px-3 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
+            <button type="button" onClick={() => setStatus("cancelled")} className="h-10 rounded-xl px-4 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
               Cancel
             </button>
             <button
               type="button"
               onClick={() => (bulk ? setAsking(true) : confirm())}
-              className={`h-8 rounded-md px-4 text-sm font-medium text-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
-                bulk ? "bg-clash" : "bg-foreground"
+              className={`h-10 rounded-xl px-5 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+                bulk ? "bg-clash hover:bg-clash/90" : "bg-primary hover:bg-primary/90"
               }`}
             >
               {bulk ? `Delete ${proposals.length} events` : "Confirm"}
@@ -209,16 +209,16 @@ function Card({ proposals }: { proposals: Proposal[] }) {
         )}
         {status === "open" && asking && (
           <>
-            <button type="button" onClick={() => setAsking(false)} className="h-8 rounded-md px-3 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
+            <button type="button" onClick={() => setAsking(false)} className="h-10 rounded-xl px-4 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
               Back
             </button>
-            <button type="button" onClick={confirm} className="h-8 rounded-md bg-clash px-4 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+            <button type="button" onClick={confirm} className="h-10 rounded-xl bg-clash px-5 text-sm font-semibold text-white hover:bg-clash/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
               Yes, delete {proposals.length}
             </button>
           </>
         )}
         {status === "saving" && <span className="text-sm text-muted-foreground">Saving…</span>}
-        {status === "done" && <span className="text-sm font-medium">{label}</span>}
+        {status === "done" && <span className="text-sm font-semibold text-primary">{label}</span>}
         {status === "cancelled" && <span className="text-sm text-muted-foreground">Cancelled</span>}
         {status === "undone" && <span className="text-sm text-muted-foreground">Undone</span>}
       </div>

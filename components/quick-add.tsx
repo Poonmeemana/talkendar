@@ -123,36 +123,36 @@ export function QuickAdd({
         autoComplete="off"
         enterKeyHint="done"
         placeholder={EXAMPLES[0]}
-        className="w-full border-0 border-b-2 border-foreground bg-transparent px-0 pb-2 text-[1.75rem] leading-tight font-medium tracking-tight placeholder:text-muted-foreground/60 focus:border-ring focus:outline-none sm:text-[2rem]"
+        className="w-full border-0 bg-transparent px-0 py-1 text-[2.5rem] leading-tight font-bold tracking-tight placeholder:font-bold placeholder:text-foreground/25 focus:outline-none sm:text-[3rem]"
       />
 
       {!parsed && (
-        <p className="mt-3 text-sm text-muted-foreground">
-          Try <span className="text-foreground">{EXAMPLES[2]}</span> or{" "}
-          <span className="text-foreground">{EXAMPLES[3]}</span>. Dates are day first: 23/12.
+        <p className="mt-2 text-[0.95rem] text-muted-foreground">
+          Try <span className="font-medium text-foreground">{EXAMPLES[2]}</span> or{" "}
+          <span className="font-medium text-foreground">{EXAMPLES[3]}</span>. Dates are day first: 23/12.
         </p>
       )}
 
       {mode === "ask" && (
-        <div className="mt-4 rounded-lg border border-foreground/70 bg-card px-4 py-3.5" aria-live="polite">
-          <p className="flex items-center gap-2 text-lg font-semibold">
-            <MessageCircleQuestion className="size-5" aria-hidden /> Ask Talkendar
+        <div className="card mt-5 px-5 py-5 sm:px-7 sm:py-6" aria-live="polite">
+          <p className="flex items-center gap-2 text-xl font-bold tracking-tight">
+            <MessageCircleQuestion className="size-5 text-primary" aria-hidden /> Ask Talkendar
           </p>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-1.5 text-[0.95rem] text-muted-foreground">
             {left === 0
               ? "No questions left today. More tomorrow."
               : left === undefined
                 ? "Answers use your event titles and times, never notes."
                 : `${left} question${left === 1 ? "" : "s"} left today. Answers use event titles and times, never notes.`}
           </p>
-          <div className="mt-3 flex items-center justify-between gap-3">
+          <div className="mt-5 flex items-center justify-between gap-3">
             <button
               type="button"
               onClick={() => {
                 setForced("event");
                 inputRef.current?.focus();
               }}
-              className="text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
+              className="rounded text-sm text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
             >
               Add as event instead
             </button>
@@ -160,7 +160,7 @@ export function QuickAdd({
               type="button"
               onClick={ask}
               disabled={asking || left === 0}
-              className="h-9 rounded-md bg-foreground px-4 text-sm font-medium text-background disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="h-11 rounded-xl bg-primary px-6 text-base font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               {asking ? "Asking…" : "Ask"}
             </button>
@@ -169,8 +169,8 @@ export function QuickAdd({
       )}
 
       {parsed && mode === "event" && (
-        <div className="mt-4 rounded-lg border border-border bg-card px-4 py-3.5" aria-live="polite">
-          <p className="text-lg leading-snug font-semibold break-words">
+        <div className="card mt-5 px-5 py-5 sm:px-7 sm:py-6" aria-live="polite">
+          <p className="text-xl leading-snug font-bold tracking-tight break-words">
             {parsed.title || <span className="text-muted-foreground">Add a name</span>}
             {parsed.kind === "task" && (
               <span className="ml-2 align-middle text-xs font-medium text-muted-foreground">
@@ -179,15 +179,15 @@ export function QuickAdd({
             )}
           </p>
 
-          <p className="mt-1 text-[0.95rem]">
+          <p className="mt-1.5 text-[1.05rem] text-muted-foreground">
             {isEvent && parsed.start && parsed.end ? (
-              <span className="marker">
+              <span className="marker font-medium text-foreground">
                 {formatWhen({ allDay: parsed.allDay, start: parsed.start, end: parsed.end }, TZ)}
               </span>
             ) : isEvent ? (
               <span className="text-muted-foreground">Add a day or time, like “fri 3pm”</span>
             ) : (
-              <span className={parsed.due ? "marker" : "text-muted-foreground"}>
+              <span className={parsed.due ? "marker font-medium text-foreground" : "text-muted-foreground"}>
                 {formatWhen({ due: parsed.due }, TZ)}
               </span>
             )}
@@ -200,8 +200,8 @@ export function QuickAdd({
           )}
 
           {clashes.length > 0 && (
-            <p className="mt-2 flex items-start gap-1.5 text-sm font-medium text-clash">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <p className="mt-2.5 flex items-start gap-1.5 text-[0.8rem] font-medium text-clash">
+              <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden />
               <span>
                 Overlaps{" "}
                 {clashes
@@ -212,7 +212,7 @@ export function QuickAdd({
           )}
 
           {isEvent && calendars.data && calendars.data.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Calendar">
+            <div className="mt-4 flex flex-wrap gap-2" role="radiogroup" aria-label="Calendar">
               {calendars.data.map((c) => {
                 const on = c.id === calendar?.id;
                 return (
@@ -225,8 +225,8 @@ export function QuickAdd({
                       if (!on) setDefault.mutate(c.id);
                       inputRef.current?.focus();
                     }}
-                    className={`flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-ring ${
-                      on ? "border-foreground bg-foreground text-background" : "border-border hover:border-foreground/50"
+                    className={`flex h-10 items-center gap-2 rounded-full border px-4 text-[0.95rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+                      on ? "border-foreground bg-foreground text-background shadow-[var(--shadow-card)]" : "border-border bg-card hover:border-muted-foreground/50"
                     }`}
                   >
                     <CalendarDot color={c.color} />
@@ -237,11 +237,11 @@ export function QuickAdd({
             </div>
           )}
           {parsed.kind === "task" && (
-            <p className="mt-2 text-xs text-muted-foreground">Tasks stay in Talkendar; they don’t go to the iPhone.</p>
+            <p className="mt-2.5 text-sm text-muted-foreground">Tasks stay in Talkendar; they don’t go to the iPhone.</p>
           )}
 
-          <div className="mt-3 flex items-center justify-between gap-3">
-            <span className="text-xs text-muted-foreground">
+          <div className="mt-5 flex items-center justify-between gap-3">
+            <span className="text-[0.8rem] text-muted-foreground sm:text-sm">
               {ready ? "Press Enter to save" : isEvent ? "Needs a day or time" : "Needs a name"}
               {" · "}
               <button
@@ -250,7 +250,7 @@ export function QuickAdd({
                   setForced("ask");
                   inputRef.current?.focus();
                 }}
-                className="underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
+                className="rounded text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
               >
                 Ask instead
               </button>
@@ -259,7 +259,7 @@ export function QuickAdd({
               type="button"
               onClick={save}
               disabled={!ready || create.isPending}
-              className="h-9 rounded-md bg-foreground px-4 text-sm font-medium text-background disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="h-11 shrink-0 rounded-xl bg-primary px-5 text-base font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60 sm:px-6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               {create.isPending ? "Saving…" : "Save"}
             </button>

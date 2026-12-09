@@ -11,7 +11,7 @@ import { TZ, useDeleteItem, useUpdateItem, type Calendar } from "@/hooks/calenda
 export function ItemDialog({ item, calendars, onClose }: { item: Item | null; calendars: Calendar[]; onClose: () => void }) {
   return (
     <Dialog open={!!item} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-md bg-card">
+      <DialogContent className="max-w-md bg-card sm:max-w-md">
         {item && <ItemForm key={`${item.id}-${item.start}`} item={item} calendars={calendars} onClose={onClose} />}
       </DialogContent>
     </Dialog>
@@ -69,14 +69,14 @@ function ItemForm({ item, calendars, onClose }: { item: Item; calendars: Calenda
         e.preventDefault();
         save();
       }}
-      className="space-y-4"
+      className="space-y-5"
     >
       <DialogHeader>
         <DialogTitle className="sr-only">{item.kind === "task" ? "Task" : "Event"}</DialogTitle>
-        <DialogDescription className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-          <span className="marker text-foreground">{formatWhen(itemWhen(item), TZ)}</span>
+        <DialogDescription className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pr-8 text-[0.95rem]">
+          <span className="marker font-medium text-foreground">{formatWhen(itemWhen(item), TZ)}</span>
           {calendar && (
-            <span className="flex items-center gap-1.5">
+            <span className="flex h-8 items-center gap-2 rounded-full border border-border px-3 text-sm font-medium text-foreground">
               <CalendarDot color={calendar.color} /> {calendar.name}
             </span>
           )}
@@ -85,10 +85,10 @@ function ItemForm({ item, calendars, onClose }: { item: Item; calendars: Calenda
       </DialogHeader>
 
       {item.rrule && <p className="text-sm text-muted-foreground">{repeatText(item.rrule)}</p>}
-      {blocked && <p className="rounded-md bg-muted px-3 py-2 text-sm">This event {blocked}.</p>}
+      {blocked && <p className="rounded-xl bg-muted px-4 py-3 text-sm">This event {blocked}.</p>}
 
       <div>
-        <label htmlFor="item-title" className="text-sm font-medium">
+        <label htmlFor="item-title" className="text-sm font-medium text-muted-foreground">
           Name
         </label>
         <input
@@ -96,13 +96,13 @@ function ItemForm({ item, calendars, onClose }: { item: Item; calendars: Calenda
           value={title}
           disabled={!!blocked}
           onChange={(e) => setTitle(e.target.value)}
-          className="mt-1 w-full border-0 border-b-2 border-foreground bg-transparent px-0 py-1 text-xl font-semibold focus:border-ring focus:outline-none disabled:opacity-60"
+          className="mt-0.5 w-full border-0 bg-transparent px-0 py-1 text-[1.75rem] leading-tight font-bold tracking-tight focus:outline-none disabled:opacity-60"
         />
       </div>
 
       {canRetime ? (
         <div>
-          <label htmlFor="item-when" className="text-sm font-medium">
+          <label htmlFor="item-when" className="text-sm font-medium text-muted-foreground">
             {item.kind === "task" ? "New due date" : "Move to"}
           </label>
           <input
@@ -111,12 +111,12 @@ function ItemForm({ item, calendars, onClose }: { item: Item; calendars: Calenda
             onChange={(e) => setWhen(e.target.value)}
             placeholder={item.kind === "task" ? "by mon" : "fri 3pm"}
             autoComplete="off"
-            className="mt-1 w-full border-0 border-b border-input bg-transparent px-0 py-1 focus:border-ring focus:outline-none"
+            className="mt-1.5 h-11 w-full rounded-xl border-0 bg-background px-3.5 text-base placeholder:text-muted-foreground/70 focus:ring-2 focus:ring-ring focus:outline-none"
           />
-          <p className="mt-1 min-h-5 text-sm">
+          <p className="mt-2 min-h-6 text-sm">
             {moved === undefined && <span className="text-clash">Couldn’t read that time</span>}
             {moved && (
-              <span className="marker">
+              <span className="marker font-medium">
                 {formatWhen("due" in moved ? { due: moved.due ?? null } : { allDay: moved.all_day, start: moved.start, end: moved.end }, TZ)}
               </span>
             )}
@@ -127,13 +127,13 @@ function ItemForm({ item, calendars, onClose }: { item: Item; calendars: Calenda
         !blocked && <p className="text-sm text-muted-foreground">To change when a repeating event happens, use the iPhone for now. Renaming changes every repeat.</p>
       )}
 
-      <div className="flex items-center justify-between gap-3 pt-1">
+      <div className="flex items-center justify-between gap-3 pt-2">
         {confirmDelete ? (
           <button
             type="button"
             onClick={del}
             disabled={remove.isPending}
-            className="h-9 rounded-md bg-clash px-3 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="h-11 rounded-xl bg-clash px-4 text-sm font-semibold text-white hover:bg-clash/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             {item.recurring ? "Delete every repeat" : "Delete for good"}
           </button>
@@ -141,7 +141,7 @@ function ItemForm({ item, calendars, onClose }: { item: Item; calendars: Calenda
           <button
             type="button"
             onClick={() => setConfirmDelete(true)}
-            className="h-9 rounded-md px-1 text-sm font-medium text-clash underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+            className="h-11 rounded-xl px-1 text-sm font-medium text-clash underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
           >
             Delete
           </button>
@@ -150,14 +150,14 @@ function ItemForm({ item, calendars, onClose }: { item: Item; calendars: Calenda
           <button
             type="button"
             onClick={onClose}
-            className="h-9 rounded-md px-3 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+            className="h-11 rounded-xl px-4 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={!!blocked || update.isPending || moved === undefined || !title.trim()}
-            className="h-9 rounded-md bg-foreground px-4 text-sm font-medium text-background disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="h-11 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             {update.isPending ? "Saving…" : "Save changes"}
           </button>

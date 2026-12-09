@@ -131,39 +131,71 @@
     @apply font-sans;
   }
 }
-/* Talkendar: pencil-grey paper, slate ink, one highlighter. */
+/* Talkendar: cool grey-blue page, white cards, navy ink, one bright blue. */
 :root {
-  --paper: #eef1ec;
-  --background: #eef1ec;
-  --foreground: #17212b;
-  --card: #fbfcf9;
-  --card-foreground: #17212b;
-  --popover: #fbfcf9;
-  --popover-foreground: #17212b;
-  --primary: #17212b;
-  --primary-foreground: #fbfcf9;
-  --muted: #e1e6df;
-  --muted-foreground: #56626d;
-  --accent: #e1e6df;
-  --accent-foreground: #17212b;
-  --border: #cdd4cc;
-  --input: #b9c2b8;
-  --ring: #2f6fb3;
-  --marker: #ffe45c;
-  --clash: #b3261e;
-  --radius: 0.5rem;
+  --paper: #f5f7fb;
+  --background: #f5f7fb;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+  --primary: #0a66ff;
+  --primary-foreground: #ffffff;
+  --secondary: #eef2f8;
+  --secondary-foreground: #0f172a;
+  --muted: #eef2f8;
+  --muted-foreground: #64748b;
+  --accent: #e8f0ff;
+  --accent-foreground: #0a66ff;
+  --border: #e2e8f0;
+  --input: #d6dde8;
+  --ring: #0a66ff;
+  --marker: #dbe8ff;
+  --clash: #dc2626;
+  --radius: 0.875rem;
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 4px 16px rgb(15 23 42 / 0.05);
 }
 
-/* The understood date/time gets a highlighter stroke. */
+/* White card: big radius, soft shadow, no hard border. */
+.card {
+  background: var(--card);
+  border-radius: 20px;
+  box-shadow: var(--shadow-card);
+}
+
+/* The understood date/time gets a soft blue highlight. */
 .marker {
-  background: linear-gradient(transparent 52%, var(--marker) 52%, var(--marker) 92%, transparent 92%);
+  background: var(--marker);
+  border-radius: 0.3em;
+  padding: 0.05em 0.3em;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
 
 .tabular { font-variant-numeric: tabular-nums; }
 
-.tk-toast { font-family: var(--font-latin), var(--font-thai), sans-serif; }
+/* Sonner toast: white card, soft shadow, blue action. */
+[data-sonner-toast].tk-toast {
+  font-family: var(--font-latin), var(--font-thai), sans-serif;
+  background: var(--card);
+  color: var(--foreground);
+  border: none;
+  border-radius: 16px;
+  box-shadow: 0 2px 4px rgb(15 23 42 / 0.06), 0 12px 32px rgb(15 23 42 / 0.12);
+  padding: 14px 16px;
+  font-size: 0.95rem;
+}
+[data-sonner-toast].tk-toast [data-title] { font-weight: 600; }
+[data-sonner-toast].tk-toast [data-description] { color: var(--muted-foreground); }
+[data-sonner-toast].tk-toast [data-button] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-radius: 10px;
+  height: 32px;
+  padding: 0 14px;
+  font-weight: 600;
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
