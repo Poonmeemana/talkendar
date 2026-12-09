@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { applyProposal, type Chip, type Proposal } from "@/hooks/calendar-data";
 import { formatDay } from "@/lib/calendar";
+import { exchanges } from "@/lib/conversation";
 
 export type Turn =
   | { role: "user"; text: string }
@@ -22,46 +23,29 @@ export function Conversation({
   onOpen: (chip: Chip) => void;
   onNew: () => void;
 }) {
-  if (turns.length === 0) return null;
+  // Only the latest question and answer show; earlier ones fold away (kept mounted so card states survive).
+  const [openedAt, setOpenedAt] = useState(-1); // number of exchanges when "Show earlier" was tapped
+  const groups = exchanges(turns);
+  if (groups.length === 0) return null;
+  const earlier = groups.length - 1;
+  const showEarlier = openedAt === groups.length;
   return (
     <section aria-label="Conversation with the assistant" className="mt-6 space-y-4">
-      {turns.map((t, i) =>
-        t.role === "user" ? (
-          <p key={i} className="font-medium">
-            <span className="text-muted-foreground">You: </span>
-            {t.text}
-          </p>
-        ) : t.role === "error" ? (
-          <p key={i} role="alert" className="rounded-md bg-muted px-3 py-2 text-sm text-clash">
-            {t.text}
-          </p>
-        ) : (
-          <div key={i}>
-            <p className="whitespace-pre-line leading-relaxed">{t.text}</p>
-            {t.events.length > 0 && (
-              <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Events in this answer">
-                {t.events.map((c) => (
-                  <li key={`${c.id}-${c.date}`}>
-                    <button
-                      type="button"
-                      onClick={() => onOpen(c)}
-                      className="h-7 max-w-[16rem] truncate rounded-full border border-border bg-card px-2.5 text-xs hover:border-foreground/50 focus-visible:outline-2 focus-visible:outline-ring"
-                    >
-                      {c.title}
-                      <span className="text-muted-foreground">
-                        {" "}
-                        {c.date ? formatDay(c.date) : ""}
-                        {c.start ? `, ${c.start}` : ""}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {t.proposals.length > 0 && <Cards proposals={t.proposals} />}
-          </div>
-        ),
+      {earlier > 0 && (
+        <button
+          type="button"
+          aria-expanded={showEarlier}
+          onClick={() => setOpenedAt(showEarlier ? -1 : groups.length)}
+          className="text-sm text-muted-foreground underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          {showEarlier ? "Hide earlier" : `Show ${earlier} earlier`}
+        </button>
       )}
+      {groups.map((group, g) => (
+        <div key={g} hidden={g < earlier && !showEarlier} className="space-y-4">
+          {group.map((t, j) => <TurnView key={j} turn={t} onOpen={onOpen} />)}
+        </div>
+      ))}
       {pending && <p className="text-sm text-muted-foreground" aria-live="polite">Thinking…</p>}
       {!pending && (
         <button
@@ -73,6 +57,50 @@ export function Conversation({
         </button>
       )}
     </section>
+  );
+}
+
+function TurnView({ turn: t, onOpen }: { turn: Turn; onOpen: (chip: Chip) => void }) {
+  if (t.role === "user") {
+    return (
+      <p className="font-medium">
+        <span className="text-muted-foreground">You: </span>
+        {t.text}
+      </p>
+    );
+  }
+  if (t.role === "error") {
+    return (
+      <p role="alert" className="rounded-md bg-muted px-3 py-2 text-sm text-clash">
+        {t.text}
+      </p>
+    );
+  }
+  return (
+    <div>
+      <p className="whitespace-pre-line leading-relaxed">{t.text}</p>
+      {t.events.length > 0 && (
+        <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Events in this answer">
+          {t.events.map((c) => (
+            <li key={`${c.id}-${c.date}`}>
+              <button
+                type="button"
+                onClick={() => onOpen(c)}
+                className="h-7 max-w-[16rem] truncate rounded-full border border-border bg-card px-2.5 text-xs hover:border-foreground/50 focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                {c.title}
+                <span className="text-muted-foreground">
+                  {" "}
+                  {c.date ? formatDay(c.date) : ""}
+                  {c.start ? `, ${c.start}` : ""}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {t.proposals.length > 0 && <Cards proposals={t.proposals} />}
+    </div>
   );
 }
 

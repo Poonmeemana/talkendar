@@ -149,3 +149,14 @@ all_day, calendar name, recurring, due, priority. No notes, no iCloud ids.
 
 ## Not in Phase 2
 - Voice input, notes in answers, multiple users, chat history saved on the server, reminders.
+
+### Step 6 result (2026-12-09)
+- `GEMINI_API_KEY` added to Vercel Production by the owner; migration 0005 applied to Neon; deployed;
+  `/api/chat` and `/api/chat/quota` return 401 when logged out.
+- Owner's iPhone checklist passed (Ask card, answers with chips, ask-or-add, move with Confirm + Undo synced to
+  iPhone Calendar, delete, question counter).
+- Owner feedback: questions and answers piled up above the calendar. **Decided:** show only the latest question
+  and answer; earlier ones fold under "Show N earlier" (still sent as context; kept mounted so a confirmed card
+  can't be confirmed twice); "New question" clears all. `lib/conversation.ts` + tests; checked in a browser
+  with faked answers.
+
