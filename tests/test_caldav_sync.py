@@ -314,3 +314,9 @@ def test_api_calendar_of_other_user_rejected(authed, cloud, db):
         cal_id = str(cal.id)
     assert authed.post("/api/events", json=body(calendar_id=cal_id)).status_code == 422
     assert authed.patch(f"/api/calendars/{cal_id}", json={"is_default": True}).status_code == 404
+
+
+def test_refresh_stores_calendar_colors(authed, cloud):
+    cloud.calendars = [("ที่ทำงาน", CAL_URL + "w/", "#CC73E1FF"), ("ปฏิทิน", CAL_URL, None)]
+    items = authed.post("/api/calendars/refresh").json()["items"]
+    assert {c["name"]: c["color"] for c in items} == {"ที่ทำงาน": "#CC73E1", "ปฏิทิน": None}

@@ -1,7 +1,7 @@
 """iCloud CalDAV: event row -> iCalendar, push on save, calendar discovery.
 
 `cloud` objects have put(url, ics, etag) -> (status, etag), delete(url, etag) -> status and
-discover() -> ([(name, url)], [problem]). ICloud below is the real one; tests pass a fake.
+discover() -> ([(name, url, color)], [problem]). ICloud below is the real one; tests pass a fake.
 etag=None on put means "create only" (If-None-Match: *); otherwise If-Match, so an event changed on
 the iPhone since our last sync is never overwritten blindly (iCloud answers 412; the pull resolves it).
 """
@@ -102,12 +102,14 @@ def refresh_calendars(session: Session, user_id: uuid.UUID, cloud) -> list[str]:
     existing = {c.icloud_url: c for c in session.scalars(select(Calendar).where(Calendar.user_id == user_id))}
     found = []
     calendars, problems = cloud.discover()
-    for name, url in calendars:
+    for name, url, *rest in calendars:
         cal = existing.get(url)
         if cal is None:
             cal = Calendar(user_id=user_id, name=name, icloud_url=url)
             session.add(cal)
         cal.name = name
+        if rest and rest[0]:
+            cal.color = rest[0][:7]  # iCloud gives #RRGGBBAA; keep #RRGGBB
         found.append(cal)
     if found and not any(c.is_default for c in [*existing.values(), *found]):
         standard = [c for c in found if c.name in STANDARD_CALENDAR_NAMES]
@@ -156,7 +158,7 @@ class ICloud:
             for attempt in (1, 2):  # iCloud sometimes fails one calendar once; try again
                 try:
                     if "VEVENT" in cal.get_supported_components():
-                        out.append((cal.get_display_name(), str(cal.url)))
+                        out.append((cal.get_display_name(), str(cal.url), self._color(cal)))
                     break
                 except Exception as e:
                     if attempt == 2:
@@ -185,6 +187,16 @@ class ICloud:
 
         objs = self.client.calendar(url=url).calendar_multiget([URL.objectify(h) for h in hrefs])
         return [(str(o.url), (o.props or {}).get("{DAV:}getetag"), o.data) for o in objs]
+
+    @staticmethod
+    def _color(cal) -> str | None:
+        try:
+            from caldav.elements.ical import CalendarColor
+
+            value = cal.get_property(CalendarColor())
+            return value if value and value.startswith("#") else None
+        except Exception:
+            return None  # a missing color is not worth failing discovery
 
     def _etag(self, url: str) -> str | None:
         body = '<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:getetag/></d:prop></d:propfind>'

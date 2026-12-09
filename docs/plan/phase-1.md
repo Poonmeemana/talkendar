@@ -54,5 +54,15 @@ for the visible range, every query filtered by `user_id`.
 - Calendar view + edit/delete; calendar picker (default calendar remembered).
 - TanStack Query; sync on open and every 2 min while the tab is visible.
 
+
+- **Done.** Look agreed with the owner: the typing box is the main screen; Month is secondary (`/month`).
+  Live preview card (parser), overlap warning against existing timed events, calendar chips with iCloud colors
+  (picking one makes it the default, saved on the server), "Saved" toast with Undo for 10 s, 7-day strip with dots
+  that filters the list, edit dialog (rename, move with a typed time, delete). Sync on open, on focus and every 2 min.
+- Calendar colors come from iCloud (`calendar-color`) on calendar refresh.
+- Verified in a real browser (phone size) against the real account: remember calendar, save, undo, overlap, filter,
+  delete; test events cleaned up.
+- Limits: repeating events can be renamed or deleted, but not re-timed, from Talkendar; tasks can't be marked done yet.
+
 ## Step 5 — Deploy and verify with the iPhone
 - Vercel env vars set by the owner; production deploy; repeat the Phase 0 iPhone checks through the UI.

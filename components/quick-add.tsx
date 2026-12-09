@@ -1,0 +1,199 @@
+"use client";
+
+import { useDeferredValue, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import { AlertTriangle, Repeat } from "lucide-react";
+import { parse } from "@/lib/parser";
+import { addDays, conflicts, dayOf, formatTime, formatWhen, repeatText } from "@/lib/calendar";
+import {
+  TZ,
+  useCalendars,
+  useCreateItem,
+  useDeleteItem,
+  useEvents,
+  useSetDefaultCalendar,
+  type NewItem,
+} from "@/hooks/calendar-data";
+import { CalendarDot } from "@/components/calendar-dot";
+
+const EXAMPLES = ["dentist tmr 2pm", "meeting at 23/12 14:00", "gym every Mon Wed 7am", "pay rent by Fri !high"];
+
+export function QuickAdd() {
+  const [text, setText] = useState("");
+  const typed = useDeferredValue(text.trim());
+  const inputRef = useRef<HTMLInputElement>(null);
+  const calendars = useCalendars();
+  const setDefault = useSetDefaultCalendar();
+  const create = useCreateItem();
+  const remove = useDeleteItem();
+
+  const parsed = useMemo(() => (typed ? parse(typed, { tz: TZ }) : null), [typed]);
+  const isEvent = parsed?.kind === "event";
+  const ready = !!parsed && !!parsed.title && (!isEvent || !!parsed.start);
+  const calendar = calendars.data?.find((c) => c.is_default) ?? calendars.data?.[0];
+
+  // Look up the days the new event touches, to warn about overlaps.
+  const from = isEvent && parsed?.start && !parsed.allDay ? dayOf(parsed.start, TZ) : "";
+  const to = from && parsed?.end ? addDays(dayOf(parsed.end, TZ), 1) : "";
+  const around = useEvents(from, to, !!from && !!to);
+  const clashes =
+    isEvent && parsed?.start && parsed.end && !parsed.allDay && around.data
+      ? conflicts({ allDay: false, start: parsed.start, end: parsed.end }, around.data)
+      : [];
+
+  function save() {
+    if (!parsed || !ready || create.isPending) return;
+    const item: NewItem = {
+      kind: parsed.kind,
+      title: parsed.title,
+      all_day: parsed.allDay,
+      start: parsed.start,
+      end: parsed.end,
+      rrule: parsed.rrule,
+      due: parsed.due,
+      priority: parsed.priority,
+      calendar_id: isEvent ? (calendar?.id ?? null) : null,
+    };
+    const when = isEvent ? formatWhen({ allDay: item.all_day, start: item.start!, end: item.end! }, TZ) : formatWhen({ due: item.due }, TZ);
+    create.mutate(item, {
+      onSuccess: (saved) => {
+        setText("");
+        toast(`Saved “${saved.title}”`, {
+          description: saved.sync_error ? `${when}. Not on the iPhone yet: ${saved.sync_error}` : when,
+          duration: 10_000,
+          action: {
+            label: "Undo",
+            onClick: () =>
+              remove.mutate(saved.id, {
+                onSuccess: () => toast(`Removed “${saved.title}”`, { duration: 3000 }),
+                onError: (e) => toast.error(`Couldn't undo: ${e.message}`),
+              }),
+          },
+        });
+        inputRef.current?.focus();
+      },
+      onError: (e) => toast.error(`Not saved: ${e.message}`),
+    });
+  }
+
+  return (
+    <section aria-label="Add an event or task">
+      <label htmlFor="quick-add" className="sr-only">
+        Type an event or task
+      </label>
+      <input
+        id="quick-add"
+        ref={inputRef}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            save();
+          }
+          if (e.key === "Escape") setText("");
+        }}
+        autoFocus
+        autoComplete="off"
+        enterKeyHint="done"
+        placeholder={EXAMPLES[0]}
+        className="w-full border-0 border-b-2 border-foreground bg-transparent px-0 pb-2 text-[1.75rem] leading-tight font-medium tracking-tight placeholder:text-muted-foreground/60 focus:border-ring focus:outline-none sm:text-[2rem]"
+      />
+
+      {!parsed && (
+        <p className="mt-3 text-sm text-muted-foreground">
+          Try <span className="text-foreground">{EXAMPLES[2]}</span> or{" "}
+          <span className="text-foreground">{EXAMPLES[3]}</span>. Dates are day first: 23/12.
+        </p>
+      )}
+
+      {parsed && (
+        <div className="mt-4 rounded-lg border border-border bg-card px-4 py-3.5" aria-live="polite">
+          <p className="text-lg leading-snug font-semibold break-words">
+            {parsed.title || <span className="text-muted-foreground">Add a name</span>}
+            {parsed.kind === "task" && (
+              <span className="ml-2 align-middle text-xs font-medium text-muted-foreground">
+                task{parsed.priority ? `, ${parsed.priority} priority` : ""}
+              </span>
+            )}
+          </p>
+
+          <p className="mt-1 text-[0.95rem]">
+            {isEvent && parsed.start && parsed.end ? (
+              <span className="marker">
+                {formatWhen({ allDay: parsed.allDay, start: parsed.start, end: parsed.end }, TZ)}
+              </span>
+            ) : isEvent ? (
+              <span className="text-muted-foreground">Add a day or time, like “fri 3pm”</span>
+            ) : (
+              <span className={parsed.due ? "marker" : "text-muted-foreground"}>
+                {formatWhen({ due: parsed.due }, TZ)}
+              </span>
+            )}
+          </p>
+
+          {parsed.rrule && (
+            <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
+              <Repeat className="size-3.5" aria-hidden /> {repeatText(parsed.rrule)}
+            </p>
+          )}
+
+          {clashes.length > 0 && (
+            <p className="mt-2 flex items-start gap-1.5 text-sm font-medium text-clash">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <span>
+                Overlaps{" "}
+                {clashes
+                  .map((c) => `${c.title} (${formatTime(c.start!, TZ)}–${formatTime(c.end!, TZ)})`)
+                  .join(", ")}
+              </span>
+            </p>
+          )}
+
+          {isEvent && calendars.data && calendars.data.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Calendar">
+              {calendars.data.map((c) => {
+                const on = c.id === calendar?.id;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => {
+                      if (!on) setDefault.mutate(c.id);
+                      inputRef.current?.focus();
+                    }}
+                    className={`flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-ring ${
+                      on ? "border-foreground bg-foreground text-background" : "border-border hover:border-foreground/50"
+                    }`}
+                  >
+                    <CalendarDot color={c.color} />
+                    {c.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {parsed.kind === "task" && (
+            <p className="mt-2 text-xs text-muted-foreground">Tasks stay in Talkendar; they don’t go to the iPhone.</p>
+          )}
+
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <span className="text-xs text-muted-foreground">
+              {ready ? "Press Enter to save" : isEvent ? "Needs a day or time" : "Needs a name"}
+            </span>
+            <button
+              type="button"
+              onClick={save}
+              disabled={!ready || create.isPending}
+              className="h-9 rounded-md bg-foreground px-4 text-sm font-medium text-background disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
+              {create.isPending ? "Saving…" : "Save"}
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

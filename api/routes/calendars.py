@@ -14,7 +14,7 @@ router = APIRouter(prefix="/api/calendars", tags=["calendars"])
 
 
 def to_output(c: Calendar) -> dict:
-    return {"id": str(c.id), "name": c.name, "is_default": c.is_default}
+    return {"id": str(c.id), "name": c.name, "is_default": c.is_default, "color": c.color}
 
 
 @router.get("")
