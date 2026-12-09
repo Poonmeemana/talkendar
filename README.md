@@ -152,5 +152,5 @@ docs/plan/    Phase plans and results
 - From Talkendar, a repeating event can be renamed or deleted but not moved to a new time.
 - If you delete or move one occurrence of a repeating event on the iPhone, Talkendar shows that event read-only and still shows the deleted occurrence.
 - Tasks can't be marked done yet, only deleted.
-- The assistant can't read sentences the quick-add parser doesn't understand yet ("Read with AI" is planned).
+- Quick add has no AI fallback yet: a sentence the parser can't read needs rewording ("Read with AI" is planned).
 - An event already synced to iCloud can't be moved to another calendar.
