@@ -40,6 +40,12 @@ describe("proxy", () => {
     expect((init.headers as Record<string, string>).cookie).toBe("tk_session=abc.123.sig");
   });
 
+  it("calls /api/auth/check on the site's own origin", async () => {
+    const fetchMock = stubCheck(204);
+    await proxy(req("/", "tk_session=abc"));
+    expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toBe("https://talkendar.test/api/auth/check");
+  });
+
   it("redirects when the API rejects the cookie", async () => {
     stubCheck(401);
     const res = await proxy(req("/", "tk_session=old"));

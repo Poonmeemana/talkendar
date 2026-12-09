@@ -82,19 +82,28 @@ def make_cookie(user: User, now: datetime) -> str:
 
 
 def verify_cookie(session: Session, value: str | None, now: datetime) -> uuid.UUID | None:
-    if not value or not configured():
-        return None
+    return check_cookie(session, value, now)[0]
+
+
+def check_cookie(session: Session, value: str | None, now: datetime) -> tuple[uuid.UUID | None, str]:
+    """(user_id, "ok") or (None, reason). Reasons contain no secrets."""
+    if not configured():
+        return None, "not_configured"
+    if not value:
+        return None, "no_cookie"
     try:
         uid_s, exp_s, sig = value.split(".")
         user_id, expires = uuid.UUID(uid_s), int(exp_s)
     except ValueError:
-        return None
+        return None, f"bad_format:{len(value)}chars:{value.count('.')}dots"
     if expires < now.timestamp():
-        return None
+        return None, "expired"
     user = session.get(User, user_id)
     if user is None:
-        return None
-    return user.id if hmac.compare_digest(sig, _sign(user.id, expires, user.session_key)) else None
+        return None, "no_user"
+    if not hmac.compare_digest(sig, _sign(user.id, expires, user.session_key)):
+        return None, "bad_signature"
+    return user.id, "ok"
 
 
 def rotate_session_key(session: Session, user: User) -> None:
