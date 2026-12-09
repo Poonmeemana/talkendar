@@ -30,7 +30,8 @@ Scope reminders (see CLAUDE.md): single user, English only, `user_id` on every t
 - SQLAlchemy 2 models: `users`, `calendars`, `events` (title, notes, start/end UTC, all_day, rrule, kind, due, priority, iCloud UID/href/etag), each with `user_id`.
 - Alembic initial migration; owner row seeded from `OWNER_USER_ID` by `scripts/db_setup.py`.
 - Events: timed = `start_at`/`end_at` (UTC); all-day = `start_date`/`end_date` (local, end exclusive); tasks have no start, only `due_at`/`due_date`. A check constraint enforces these shapes.
-- Code and tests done (SQLite); remaining: run `scripts/db_setup.py` against Neon.
+- App uses `DATABASE_URL_POOLED` (Neon pooler); migrations use the direct `DATABASE_URL`.
+- **Done:** migrated on Neon (Singapore, Postgres 18); schema matches models; check constraint verified on Postgres.
 - **User action:** create a free Neon project and paste the connection string into `.env` as `DATABASE_URL`.
 
 ## Step 4 — iCloud smoke test (needs: app-specific password)
