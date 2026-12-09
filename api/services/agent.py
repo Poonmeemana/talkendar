@@ -19,9 +19,11 @@ from api.services.owner import user_tz
 MAX_ROUNDS = 4  # model calls per question
 MAX_TURNS = 11  # last 5 exchanges + the new question
 MAX_CHARS = 2000
+MAX_PROPOSALS = 5  # changes suggested per answer
 CALL_CAP_S = 4.0  # longest single model call
 MIN_CALL_S = 1.5  # don't start a model call with less time than this left
 CUT_SHORT = "That took too long, so the answer was cut short. Try a narrower question."
+CARDS_READY = "Here are the changes. Check each one and tap Confirm."
 NO_ANSWER = "The assistant gave no answer. Try asking again."
 
 Model = Callable[[list, str, list, float], dict]
@@ -41,7 +43,10 @@ Rules:
 - In answers write dates like "Thu 10 Dec" and times in 24-hour form like "14:00".
 - Tool ranges are inclusive local days in YYYY-MM-DD.
 - Answer briefly in plain text. Use short "- " lists for several items, in date order. No tables, no headings.
-- You cannot add, change or delete events yet. If asked to, say so and suggest typing the event in the box.
+- To add, change or delete, call propose_create / propose_update / propose_delete. They save nothing: the owner
+  sees each one as a card and taps Confirm. Say the change is ready to confirm; never say it is done.
+- Before changing or deleting, find the event_id with search_events or list_events. If several events match,
+  ask which one.
 - If a tool returns an error, fix the arguments and try again once."""
 
 
@@ -75,6 +80,7 @@ def chat(session: Session, user_id: uuid.UUID, messages: list, model: Model, now
     system = system_prompt(now, tz_name)
     start = clock()
     used: list[str] = []
+    proposals: list[dict] = []
 
     def ask() -> dict:
         retried = False
@@ -92,25 +98,32 @@ def chat(session: Session, user_id: uuid.UUID, messages: list, model: Model, now
     for _ in range(MAX_ROUNDS):
         reply = ask()
         if not reply:
-            return {"reply": CUT_SHORT, "used_tools": used, "proposals": []}
+            return {"reply": CARDS_READY if proposals else CUT_SHORT, "used_tools": used, "proposals": proposals}
         parts = reply.get("parts") or []
         calls = [p["functionCall"] for p in parts if isinstance(p, dict) and p.get("functionCall")]
         if not calls:
             text = "".join(p.get("text", "") for p in parts if isinstance(p, dict) and not p.get("thought"))
             text = text.strip().lstrip(".:,;").strip()
-            return {"reply": text or NO_ANSWER, "used_tools": used, "proposals": []}
+            return {"reply": text or NO_ANSWER, "used_tools": used, "proposals": proposals}
         contents.append({"role": "model", "parts": parts})  # sent back unchanged (keeps thought signatures)
         responses = []
         for c in calls:
             name = c.get("name", "")
             used.append(name)
             result = tools.run(session, user_id, name, c.get("args") or {}, today=today)
+            if "proposal" in result:
+                if len(proposals) >= MAX_PROPOSALS:
+                    result = {"error": f"at most {MAX_PROPOSALS} changes per answer"}
+                else:
+                    proposals.append({"id": len(proposals) + 1, **result["proposal"]})
+                    result = {"proposal": len(proposals), "summary": result["proposal"]["summary"],
+                              "status": "shown to the owner with Confirm / Cancel; nothing is saved until they confirm"}
             response = {"name": name, "response": result}
             if c.get("id"):
                 response["id"] = c["id"]
             responses.append({"functionResponse": response})
         contents.append({"role": "user", "parts": responses})
-    return {"reply": CUT_SHORT, "used_tools": used, "proposals": []}
+    return {"reply": CARDS_READY if proposals else CUT_SHORT, "used_tools": used, "proposals": proposals}
 
 
 def daily_reset(now: datetime, tz_name: str) -> str:

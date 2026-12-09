@@ -100,6 +100,18 @@ all_day, calendar name, recurring, due, priority. No notes, no iCloud ids.
   Confirm calls the existing POST/PATCH/DELETE, so iCloud push, Undo toast and conflict rules all apply.
 - Create proposals go through the same parser as quick add where possible, so dates mean the same thing.
 
+- **Done.** `propose_create` / `propose_update` / `propose_delete` in `agent_tools.py`. Each checks the
+  event is the owner's, not `edit_blocked`, and (for repeating events) only renamed; then runs the events
+  API's own validation, so a confirmed card is accepted. A proposal = `{id, action, event_id, body, summary}`;
+  the browser sends `body` to POST/PATCH or calls DELETE on Confirm. The model only sees the summary and
+  "nothing is saved until they confirm". Max 5 cards per answer. Out of time with cards ready → "Here are
+  the changes…".
+- 31 tests (incl. confirmed bodies accepted by the real API); deliberate bugs (a proposal that saves,
+  ignoring iPhone-only events, skipping the owner check, re-timing repeats, skipping validation) each caught.
+- Real Gemini on fake events (`scripts/assistant_fake_check.py`): move / add / delete gave the right card in
+  1.8–3.2 s; "cancel all work meetings next week" gave both cards; nothing written; notes never sent.
+- Proposal create bodies use fields, not the quick-add parser (the parser runs in the browser).
+
 ## Step 4 — UI (look to be agreed with the owner first)
 - **Decided (owner, 2026-12-09): the same typing box.** A sentence that reads as a
   question ("what…", "which…", "summary of…", or ends with "?") shows an "Ask" preview instead of an event

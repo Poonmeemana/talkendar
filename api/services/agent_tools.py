@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from api.models import Calendar
+from api.models import Calendar, Event
 from api.services import events as ev
 from api.services.owner import user_tz
 
@@ -204,12 +204,195 @@ def summarize(ctx: Ctx, args: dict) -> dict:
     return out
 
 
+# ---------- proposals (never write; the owner confirms in the browser) ----------
+
+DAY_CODES = {"MO": "Mon", "TU": "Tue", "WE": "Wed", "TH": "Thu", "FR": "Fri", "SA": "Sat", "SU": "Sun"}
+
+
+def _fmt_day(d: date) -> str:
+    return f"{d:%a} {d.day} {d:%b}"
+
+
+def _fmt_timed(s: datetime, e: datetime) -> str:
+    if s.date() == e.date():
+        return f"{_fmt_day(s.date())}, {s:%H:%M}–{e:%H:%M}"
+    return f"{_fmt_day(s.date())}, {s:%H:%M} – {_fmt_day(e.date())}, {e:%H:%M}"
+
+
+def _fmt_all_day(d0: date, d1_exclusive: date) -> str:
+    last = d1_exclusive - timedelta(days=1)
+    return f"{_fmt_day(d0)}, all day" if last <= d0 else f"{_fmt_day(d0)} – {_fmt_day(last)}"
+
+
+def _fmt_repeat(rrule: str) -> str:
+    parts = dict(p.split("=", 1) for p in rrule.split(";") if "=" in p)
+    unit = {"DAILY": "daily", "WEEKLY": "weekly", "MONTHLY": "monthly", "YEARLY": "yearly"}.get(parts.get("FREQ"), "")
+    days = ", ".join(DAY_CODES.get(d[-2:], d) for d in parts.get("BYDAY", "").split(",") if d)
+    return f"repeats {unit}" + (f" on {days}" if days else "")
+
+
+def _z(dt: datetime) -> str:
+    return dt.astimezone(ZoneInfo("UTC")).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _own_row(ctx: Ctx, event_id: Any) -> Event:
+    try:
+        row = ctx.session.get(Event, uuid.UUID(str(event_id)))
+    except ValueError:
+        row = None
+    if row is None or row.user_id != ctx.user_id or row.deleted_at is not None:
+        raise ToolError("no event with that id; find it with list_events or search_events first")
+    return row
+
+
+def _calendar_id(ctx: Ctx, name: Any) -> str | None:
+    rows = ctx.session.scalars(select(Calendar).where(Calendar.user_id == ctx.user_id)).all()
+    if name:
+        match = next((c for c in rows if c.name.casefold() == str(name).strip().casefold()), None)
+        if match is None:
+            raise ToolError(f"no calendar named {name!r}; calendars: {', '.join(c.name for c in rows)}")
+        return str(match.id)
+    default = next((c for c in rows if c.is_default), rows[0] if rows else None)
+    return str(default.id) if default else None
+
+
+def _validate(ctx: Ctx, body: dict) -> None:
+    """Same checks the events API runs, so a confirmed proposal is accepted."""
+    try:
+        ev.to_columns(body, ctx.tz_name)
+    except ev.Invalid as e:
+        msg = str(e)
+        raise ToolError(f"`repeat` must be a valid RRULE like FREQ=WEEKLY;BYDAY=MO ({msg})" if "rrule" in msg.lower()
+                        or "rule" in msg.lower() else msg) from None
+
+
+def propose_create(ctx: Ctx, args: dict) -> dict:
+    kind = args.get("kind") or "event"
+    title = str(args.get("title") or "").strip()
+    if not title:
+        raise ToolError("`title` is required")
+    if kind == "task":
+        due = args.get("due")
+        if due is not None:
+            _day(due, "due")
+        body = {"kind": "task", "title": title, "all_day": False, "start": None, "end": None, "rrule": None,
+                "due": due, "priority": args.get("priority"), "calendar_id": None}
+        _validate(ctx, body)
+        summary = f"Add task “{title}”" + (f", due {_fmt_day(date.fromisoformat(due))}" if due else "")
+        if body["priority"]:
+            summary += f", {body['priority']} priority"
+        return {"proposal": {"action": "create", "event_id": None, "body": body, "summary": summary}}
+    if kind != "event":
+        raise ToolError("`kind` must be event or task")
+
+    d0 = _day(args.get("date"), "date")
+    repeat = args.get("repeat") or None
+    cal_id = _calendar_id(ctx, args.get("calendar"))
+    if args.get("all_day"):
+        last = _day(args["end_date"], "end_date") if args.get("end_date") else d0
+        if last < d0:
+            raise ToolError("`end_date` must be on or after `date`")
+        body = {"kind": "event", "title": title, "all_day": True, "start": d0.isoformat(),
+                "end": (last + timedelta(days=1)).isoformat(), "rrule": repeat, "due": None, "priority": None,
+                "calendar_id": cal_id}
+        when = _fmt_all_day(d0, last + timedelta(days=1))
+    else:
+        if not args.get("start"):
+            raise ToolError("`start` is required as HH:MM for a timed event (or set all_day to true)")
+        s = datetime.combine(d0, _hhmm(args["start"], "start"), ctx.tz)
+        if args.get("end"):
+            end_day = _day(args["end_date"], "end_date") if args.get("end_date") else d0
+            e = datetime.combine(end_day, _hhmm(args["end"], "end"), ctx.tz)
+            if e <= s:
+                raise ToolError("`end` must be after `start`")
+        else:
+            e = s + timedelta(hours=1)
+        body = {"kind": "event", "title": title, "all_day": False, "start": _z(s), "end": _z(e), "rrule": repeat,
+                "due": None, "priority": None, "calendar_id": cal_id}
+        when = _fmt_timed(s, e)
+    _validate(ctx, body)
+    summary = f"Add “{title}”, {when}"
+    if repeat:
+        summary += f", {_fmt_repeat(repeat)}"
+    if cal_id:
+        summary += f", in {ctx.calendars.get(cal_id, '')}"
+    return {"proposal": {"action": "create", "event_id": None, "body": body, "summary": summary}}
+
+
+def propose_update(ctx: Ctx, args: dict) -> dict:
+    row = _own_row(ctx, args.get("event_id"))
+    if row.edit_blocked:
+        raise ToolError(f"“{row.title}” {row.edit_blocked}")
+    body: dict[str, Any] = {}
+    said: list[str] = []
+    new_title = str(args.get("title") or "").strip()
+    if new_title and new_title != row.title:
+        body["title"] = new_title
+        said.append(f"Rename “{row.title}” to “{new_title}”")
+    wants_time = any(args.get(k) for k in ("date", "start", "end", "end_date", "due"))
+
+    if wants_time and row.kind == "task":
+        due = _day(args.get("due") or args.get("date"), "due")
+        if row.due_date != due:
+            body["due"] = due.isoformat()
+            said.append(f"Change “{row.title}” due date to {_fmt_day(due)}")
+    elif wants_time:
+        if row.rrule:
+            raise ToolError(f"“{row.title}” is a repeating event; its time can only be changed on the iPhone for now. "
+                            "Renaming is fine.")
+        if row.all_day:
+            d0 = _day(args["date"], "date") if args.get("date") else row.start_date
+            length = row.end_date - row.start_date
+            d1 = (_day(args["end_date"], "end_date") + timedelta(days=1)) if args.get("end_date") else d0 + length
+            if d1 <= d0:
+                raise ToolError("`end_date` must be on or after `date`")
+            if (d0, d1) != (row.start_date, row.end_date):
+                body.update(all_day=True, start=d0.isoformat(), end=d1.isoformat())
+                said.append(f"Move “{row.title}” from {_fmt_all_day(row.start_date, row.end_date)} to "
+                            f"{_fmt_all_day(d0, d1)}")
+        else:
+            old_s, old_e = ev.utc(row.start_at).astimezone(ctx.tz), ev.utc(row.end_at).astimezone(ctx.tz)
+            day = _day(args["date"], "date") if args.get("date") else old_s.date()
+            s = datetime.combine(day, _hhmm(args["start"], "start") if args.get("start") else old_s.time(), ctx.tz)
+            if args.get("end"):
+                end_day = _day(args["end_date"], "end_date") if args.get("end_date") else day
+                e = datetime.combine(end_day, _hhmm(args["end"], "end"), ctx.tz)
+                if e <= s:
+                    raise ToolError("`end` must be after `start`")
+            else:
+                e = s + (old_e - old_s)
+            if (s, e) != (old_s, old_e):
+                body.update(all_day=False, start=_z(s), end=_z(e))
+                said.append(f"Move “{row.title}” from {_fmt_timed(old_s, old_e)} to {_fmt_timed(s, e)}")
+    if not body:
+        raise ToolError("nothing to change: give a new title, date or time that differs from the current one")
+    _validate(ctx, {**ev.to_input(row), **body})
+    summary = said[0] if len(said) == 1 else f"{said[0]}, and move it to {said[1].split(' to ')[-1]}"
+    return {"proposal": {"action": "update", "event_id": str(row.id), "body": body, "summary": summary}}
+
+
+def propose_delete(ctx: Ctx, args: dict) -> dict:
+    row = _own_row(ctx, args.get("event_id"))
+    if row.kind == "task":
+        when = f"due {_fmt_day(row.due_date)}" if row.due_date else "no due date"
+    elif row.all_day:
+        when = _fmt_all_day(row.start_date, row.end_date)
+    else:
+        when = _fmt_timed(ev.utc(row.start_at).astimezone(ctx.tz), ev.utc(row.end_at).astimezone(ctx.tz))
+    what = f"every repeat of “{row.title}”" if row.rrule else f"“{row.title}”"
+    return {"proposal": {"action": "delete", "event_id": str(row.id), "body": None,
+                         "summary": f"Delete {what}, {when}" + (f", {_fmt_repeat(row.rrule)}" if row.rrule else "")}}
+
+
 TOOLS: dict[str, Callable[[Ctx, dict], dict]] = {
     "list_events": list_events,
     "search_events": search_events,
     "free_days": free_days,
     "free_slots": free_slots,
     "summarize": summarize,
+    "propose_create": propose_create,
+    "propose_update": propose_update,
+    "propose_delete": propose_delete,
 }
 
 _RANGE = {
@@ -244,6 +427,37 @@ DECLARATIONS = [
      "description": "Counts for a period: events per calendar and weekday, busiest days, most common titles, "
                     "all-day spans; lists the items too when there are 40 or fewer. Use for 'summary of …'.",
      "parameters": {"type": "object", "properties": _RANGE, "required": ["from", "to"]}},
+    {"name": "propose_create",
+     "description": "Prepare a new event or task for the owner to confirm. Saves nothing. Timed events need date "
+                    "and start; end defaults to one hour later. Calendar defaults to the owner's default.",
+     "parameters": {"type": "object", "properties": {
+         "kind": {"type": "string", "enum": ["event", "task"]},
+         "title": {"type": "string"},
+         "date": {"type": "string", "description": "Local start day, YYYY-MM-DD (events)"},
+         "start": {"type": "string", "description": "HH:MM, 24-hour (timed events)"},
+         "end": {"type": "string", "description": "HH:MM, 24-hour (optional)"},
+         "end_date": {"type": "string", "description": "Last day, YYYY-MM-DD, for multi-day events (optional)"},
+         "all_day": {"type": "boolean"},
+         "calendar": {"type": "string", "description": "Calendar name (optional)"},
+         "repeat": {"type": "string", "description": "RRULE such as FREQ=WEEKLY;BYDAY=MO,WE (optional)"},
+         "due": {"type": "string", "description": "Task due day, YYYY-MM-DD (tasks)"},
+         "priority": {"type": "string", "enum": ["high", "medium", "low"]}},
+         "required": ["title"]}},
+    {"name": "propose_update",
+     "description": "Prepare a change to one event or task (rename, move to another day or time, new due date) for "
+                    "the owner to confirm. Saves nothing. Moving keeps the length unless end is given. Repeating "
+                    "events can only be renamed. Get event_id from list_events or search_events.",
+     "parameters": {"type": "object", "properties": {
+         "event_id": {"type": "string"}, "title": {"type": "string"},
+         "date": {"type": "string", "description": "New local day, YYYY-MM-DD"},
+         "start": {"type": "string", "description": "New start, HH:MM"}, "end": {"type": "string", "description": "HH:MM"},
+         "end_date": {"type": "string", "description": "YYYY-MM-DD"},
+         "due": {"type": "string", "description": "New task due day, YYYY-MM-DD"}},
+         "required": ["event_id"]}},
+    {"name": "propose_delete",
+     "description": "Prepare deleting one event or task (all repeats for a repeating event) for the owner to "
+                    "confirm. Saves nothing. Get event_id from list_events or search_events.",
+     "parameters": {"type": "object", "properties": {"event_id": {"type": "string"}}, "required": ["event_id"]}},
 ]
 
 
