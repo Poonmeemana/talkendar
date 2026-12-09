@@ -2,17 +2,17 @@
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Literal
-from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel
-from sqlalchemy import and_, or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from api.deps import cloud_for, current_user_id, get_session
-from api.models import Calendar, Event, User
+from api.models import Calendar, Event
 from api.services import caldav_sync as sync
 from api.services import events as ev
+from api.services.owner import user_tz
 
 router = APIRouter(prefix="/api/events", tags=["events"])
 
@@ -43,11 +43,6 @@ class EventPatch(BaseModel):
     priority: str | None = None
     calendar_id: uuid.UUID | None = None
     timezone: str | None = None
-
-
-def user_tz(session: Session, user_id: uuid.UUID) -> str:
-    user = session.get(User, user_id)
-    return user.timezone if user else "Asia/Bangkok"
 
 
 def columns_or_422(data: dict[str, Any], tz: str) -> dict[str, Any]:
@@ -103,23 +98,7 @@ def list_events(start: str = Query(alias="from"), end: str = Query(alias="to"),
     except ev.Invalid as e:
         raise HTTPException(422, str(e)) from None
 
-    in_range = or_(
-        # one-off timed / all-day events overlapping the window
-        and_(Event.kind == "event", Event.rrule.is_(None), Event.all_day.is_(False),
-             Event.start_at < w1, Event.end_at > w0),
-        and_(Event.kind == "event", Event.rrule.is_(None), Event.all_day.is_(True),
-             Event.start_date < d1, Event.end_date > d0),
-        # recurring series that started before the window ends (expanded below)
-        and_(Event.kind == "event", Event.rrule.is_not(None),
-             or_(Event.start_at < w1, Event.start_date < d1)),
-        # tasks by due date
-        and_(Event.kind == "task", or_(and_(Event.due_date >= d0, Event.due_date < d1),
-                                       and_(Event.due_at >= w0, Event.due_at < w1))),
-    )
-    rows = session.scalars(select(Event).where(Event.user_id == user_id, Event.deleted_at.is_(None), in_range))
-    items = [item for row in rows for item in ev.occurrences(row, d0, d1, w0, w1)]
-    zone = ZoneInfo(tz)
-    items.sort(key=lambda i: ev.sort_key(i, zone))
+    items = ev.list_items(session, user_id, d0, d1, w0, w1, tz)
     return {"items": items}
 
 

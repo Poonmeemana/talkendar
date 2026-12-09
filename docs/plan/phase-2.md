@@ -46,6 +46,14 @@ all_day, calendar name, recurring, due, priority. No notes, no iCloud ids.
 - Tests: each tool on fixed data (incl. recurring and all-day across days), Bangkok day edges, user isolation,
   and a test that seeds notes and asserts they never appear in any tool output.
 
+- **Done.** `api/services/agent_tools.py`: `run(session, user_id, name, args)` + `DECLARATIONS` (JSON schemas
+  for the model). Ranges are inclusive local days (max 366; free_slots max 31). Bad input returns
+  `{"error": ...}` instead of raising. The range query moved to `events.list_items()` (shared with
+  `GET /api/events`); `user_tz` moved to `services/owner.py`.
+- 27 tests; deliberate bugs (leaking notes, tasks making a day busy, no per-user filter) were each caught.
+- Real data, read-only: each tool 0.2–0.5 s once connected; the first query of a request pays ~1–3 s to
+  connect to Neon. Outputs are 0.4–4.7k characters.
+
 ## Step 2 — `POST /api/chat` (agent loop)
 - Body: `{messages: [...]}` from the browser (the conversation lives in the browser, not the database, and
   is cut to the last ~10 turns). Response: `{reply, proposals: [...], used_tools: [...]}`.

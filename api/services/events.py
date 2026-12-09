@@ -197,3 +197,27 @@ def sort_key(item: dict[str, Any], tz: ZoneInfo) -> tuple:
         return (value, 0, value, item["title"])
     local = datetime.fromisoformat(value).astimezone(tz)
     return (local.date().isoformat(), 1, value, item["title"])
+
+
+def list_items(session, user_id, d0: date, d1: date, w0: datetime, w1: datetime, tz_name: str) -> list[dict[str, Any]]:
+    """Every event occurrence and task in the window, sorted. Shared by the API and the assistant tools."""
+    from sqlalchemy import and_, or_, select
+
+    in_range = or_(
+        # one-off timed / all-day events overlapping the window
+        and_(Event.kind == "event", Event.rrule.is_(None), Event.all_day.is_(False),
+             Event.start_at < w1, Event.end_at > w0),
+        and_(Event.kind == "event", Event.rrule.is_(None), Event.all_day.is_(True),
+             Event.start_date < d1, Event.end_date > d0),
+        # recurring series that started before the window ends (expanded below)
+        and_(Event.kind == "event", Event.rrule.is_not(None),
+             or_(Event.start_at < w1, Event.start_date < d1)),
+        # tasks by due date
+        and_(Event.kind == "task", or_(and_(Event.due_date >= d0, Event.due_date < d1),
+                                       and_(Event.due_at >= w0, Event.due_at < w1))),
+    )
+    rows = session.scalars(select(Event).where(Event.user_id == user_id, Event.deleted_at.is_(None), in_range))
+    items = [item for row in rows for item in occurrences(row, d0, d1, w0, w1)]
+    zone = ZoneInfo(tz_name)
+    items.sort(key=lambda i: sort_key(i, zone))
+    return items

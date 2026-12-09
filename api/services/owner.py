@@ -20,3 +20,8 @@ def ensure_owner(session: Session, user_id: uuid.UUID | None = None) -> User:
         session.add(user)
         session.flush()
     return user
+
+
+def user_tz(session: Session, user_id: uuid.UUID) -> str:
+    user = session.get(User, user_id)
+    return user.timezone if user else os.environ.get("TIMEZONE", "Asia/Bangkok")
