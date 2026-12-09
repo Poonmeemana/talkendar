@@ -68,10 +68,11 @@ all_day, calendar name, recurring, due, priority. No notes, no iCloud ids.
 - Create proposals go through the same parser as quick add where possible, so dates mean the same thing.
 
 ## Step 4 — UI (look to be agreed with the owner first)
-- Open question: where the assistant lives. Proposal: the same typing box. A sentence that reads as a
+- **Decided (owner, 2026-12-09): the same typing box.** A sentence that reads as a
   question ("what…", "which…", "summary of…", or ends with "?") shows an "Ask" preview instead of an event
   preview; Enter asks. Answers appear under the box above Upcoming, with proposal cards.
-- Alternative: a separate Chat screen next to Month.
+- The preview must make the mode obvious (event vs. Ask), with a one-tap switch when it guessed wrong.
+- Rejected: a separate Chat screen next to Month (one more tap and screen).
 
 ## Step 5 — Parser fallback (small)
 - CLAUDE.md allows the model for low-confidence quick-add input. When the parser can't find a date, the
