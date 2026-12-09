@@ -1,27 +1,71 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { AppHeader } from "@/components/app-header";
 import { QuickAdd } from "@/components/quick-add";
 import { WeekStrip } from "@/components/week-strip";
 import { Agenda } from "@/components/agenda";
 import { ItemDialog } from "@/components/item-dialog";
+import { Conversation, type Turn } from "@/components/assistant";
 import { LogoutButtons } from "@/components/logout-buttons";
+import { api } from "@/lib/api";
 import { addDays, daysOf, formatDay, type Item } from "@/lib/calendar";
-import { TZ, useCalendars, useEvents } from "@/hooks/calendar-data";
+import { TZ, useAsk, useCalendars, useEvents, type Chip, type ChatTurn } from "@/hooks/calendar-data";
 import { useToday } from "@/hooks/use-today";
 
 const AHEAD_DAYS = 60;
 
 export function Home() {
   const today = useToday();
+  const qc = useQueryClient();
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [open, setOpen] = useState<Item | null>(null);
+  const askMutation = useAsk();
+  const calendars = useCalendars();
+  const upcoming = useEvents(today ?? "", today ? addDays(today, AHEAD_DAYS) : "", !!today);
+  const titles = useMemo(() => [...new Set((upcoming.data ?? []).map((i) => i.title))], [upcoming.data]);
+
+  function ask(question: string) {
+    // History for the model: answered questions only (a failed question and its error are left out).
+    const history: ChatTurn[] = [];
+    turns.forEach((t, i) => {
+      if (t.role === "assistant") history.push({ role: "user", text: (turns[i - 1] as { text: string }).text }, { role: "assistant", text: t.text });
+    });
+    setTurns((ts) => [...ts, { role: "user", text: question }]);
+    askMutation.mutate([...history, { role: "user", text: question }], {
+      onSuccess: (r) => setTurns((ts) => [...ts, { role: "assistant", text: r.reply, proposals: r.proposals, events: r.events }]),
+      onError: (e) => setTurns((ts) => [...ts, { role: "error", text: e.message }]),
+    });
+  }
+
+  async function openChip(chip: Chip) {
+    if (!chip.date) return;
+    const from = chip.date;
+    const to = addDays(chip.date, 1);
+    try {
+      const items = await qc.fetchQuery({
+        queryKey: ["events", from, to],
+        queryFn: () => api<{ items: Item[] }>(`/api/events?from=${from}&to=${to}`).then((r) => r.items),
+      });
+      const item = items.find((i) => i.id === chip.id);
+      if (item) setOpen(item);
+      else toast(`“${chip.title}” is no longer on ${formatDay(chip.date)}.`);
+    } catch (e) {
+      toast.error(`Couldn't open it: ${(e as Error).message}`);
+    }
+  }
+
   return (
     <main className="mx-auto w-full max-w-xl px-4 pb-16 sm:px-6">
       <AppHeader link={{ href: "/month", label: "Month" }} />
       <div className="pt-4 sm:pt-10">
-        <QuickAdd />
+        <QuickAdd onAsk={ask} asking={askMutation.isPending} upcomingTitles={titles} />
       </div>
-      {today && <Upcoming today={today} />}
+      <Conversation turns={turns} pending={askMutation.isPending} onOpen={openChip} onNew={() => setTurns([])} />
+      {today && <Upcoming today={today} items={upcoming} onOpen={setOpen} />}
+      <ItemDialog item={open} calendars={calendars.data ?? []} onClose={() => setOpen(null)} />
       <footer className="mt-16 border-t border-border pt-4 text-muted-foreground">
         <LogoutButtons />
       </footer>
@@ -29,10 +73,16 @@ export function Home() {
   );
 }
 
-function Upcoming({ today }: { today: string }) {
+function Upcoming({
+  today,
+  items: events,
+  onOpen,
+}: {
+  today: string;
+  items: ReturnType<typeof useEvents>;
+  onOpen: (item: Item) => void;
+}) {
   const [day, setDay] = useState<string | null>(null);
-  const [open, setOpen] = useState<Item | null>(null);
-  const events = useEvents(today, addDays(today, AHEAD_DAYS));
   const calendars = useCalendars();
   const items = useMemo(() => events.data ?? [], [events.data]);
   const busy = useMemo(() => new Set(items.flatMap((i) => daysOf(i, TZ))), [items]);
@@ -59,12 +109,11 @@ function Upcoming({ today }: { today: string }) {
             today={today}
             only={day}
             calendars={calendars.data ?? []}
-            onOpen={setOpen}
+            onOpen={onOpen}
             empty={day ? `Nothing on ${formatDay(day)}.` : "Nothing in the next 60 days. Type something above to add it."}
           />
         )}
       </div>
-      <ItemDialog item={open} calendars={calendars.data ?? []} onClose={() => setOpen(null)} />
     </div>
   );
 }

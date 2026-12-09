@@ -2,8 +2,9 @@
 
 import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, Repeat } from "lucide-react";
+import { AlertTriangle, MessageCircleQuestion, Repeat } from "lucide-react";
 import { parse } from "@/lib/parser";
+import { isAsk } from "@/lib/ask";
 import { addDays, conflicts, dayOf, formatTime, formatWhen, repeatText } from "@/lib/calendar";
 import {
   TZ,
@@ -11,6 +12,7 @@ import {
   useCreateItem,
   useDeleteItem,
   useEvents,
+  useQuota,
   useSetDefaultCalendar,
   type NewItem,
 } from "@/hooks/calendar-data";
@@ -18,9 +20,19 @@ import { CalendarDot } from "@/components/calendar-dot";
 
 const EXAMPLES = ["dentist tmr 2pm", "meeting at 23/12 14:00", "gym every Mon Wed 7am", "pay rent by Fri !high"];
 
-export function QuickAdd() {
+export function QuickAdd({
+  onAsk,
+  asking,
+  upcomingTitles,
+}: {
+  onAsk: (question: string) => void;
+  asking: boolean;
+  upcomingTitles: string[];
+}) {
   const [text, setText] = useState("");
+  const [forced, setForced] = useState<"ask" | "event" | null>(null); // the owner overrode the guess
   const typed = useDeferredValue(text.trim());
+  const quota = useQuota();
   const inputRef = useRef<HTMLInputElement>(null);
   const calendars = useCalendars();
   const setDefault = useSetDefaultCalendar();
@@ -28,6 +40,8 @@ export function QuickAdd() {
   const remove = useDeleteItem();
 
   const parsed = useMemo(() => (typed ? parse(typed, { tz: TZ }) : null), [typed]);
+  const mode = !typed ? null : (forced ?? (isAsk(typed, parsed, upcomingTitles) ? "ask" : "event"));
+  const left = quota.data?.remaining;
   const isEvent = parsed?.kind === "event";
   const ready = !!parsed && !!parsed.title && (!isEvent || !!parsed.start);
   const calendar = calendars.data?.find((c) => c.is_default) ?? calendars.data?.[0];
@@ -40,6 +54,17 @@ export function QuickAdd() {
     isEvent && parsed?.start && parsed.end && !parsed.allDay && around.data
       ? conflicts({ allDay: false, start: parsed.start, end: parsed.end }, around.data)
       : [];
+
+  function change(value: string) {
+    setText(value);
+    if (!value.trim()) setForced(null);
+  }
+
+  function ask() {
+    if (!typed || asking || left === 0) return;
+    onAsk(typed);
+    change("");
+  }
 
   function save() {
     if (!parsed || !ready || create.isPending) return;
@@ -57,7 +82,7 @@ export function QuickAdd() {
     const when = isEvent ? formatWhen({ allDay: item.all_day, start: item.start!, end: item.end! }, TZ) : formatWhen({ due: item.due }, TZ);
     create.mutate(item, {
       onSuccess: (saved) => {
-        setText("");
+        change("");
         toast(`Saved “${saved.title}”`, {
           description: saved.sync_error ? `${when}. Not on the iPhone yet: ${saved.sync_error}` : when,
           duration: 10_000,
@@ -85,13 +110,14 @@ export function QuickAdd() {
         id="quick-add"
         ref={inputRef}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => change(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.nativeEvent.isComposing) {
             e.preventDefault();
-            save();
+            if (mode === "ask") ask();
+            else save();
           }
-          if (e.key === "Escape") setText("");
+          if (e.key === "Escape") change("");
         }}
         autoFocus
         autoComplete="off"
@@ -107,7 +133,42 @@ export function QuickAdd() {
         </p>
       )}
 
-      {parsed && (
+      {mode === "ask" && (
+        <div className="mt-4 rounded-lg border border-foreground/70 bg-card px-4 py-3.5" aria-live="polite">
+          <p className="flex items-center gap-2 text-lg font-semibold">
+            <MessageCircleQuestion className="size-5" aria-hidden /> Ask Talkendar
+          </p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {left === 0
+              ? "No questions left today. More tomorrow."
+              : left === undefined
+                ? "Answers use your event titles and times, never notes."
+                : `${left} question${left === 1 ? "" : "s"} left today. Answers use event titles and times, never notes.`}
+          </p>
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setForced("event");
+                inputRef.current?.focus();
+              }}
+              className="text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              Add as event instead
+            </button>
+            <button
+              type="button"
+              onClick={ask}
+              disabled={asking || left === 0}
+              className="h-9 rounded-md bg-foreground px-4 text-sm font-medium text-background disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
+              {asking ? "Asking…" : "Ask"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {parsed && mode === "event" && (
         <div className="mt-4 rounded-lg border border-border bg-card px-4 py-3.5" aria-live="polite">
           <p className="text-lg leading-snug font-semibold break-words">
             {parsed.title || <span className="text-muted-foreground">Add a name</span>}
@@ -182,6 +243,17 @@ export function QuickAdd() {
           <div className="mt-3 flex items-center justify-between gap-3">
             <span className="text-xs text-muted-foreground">
               {ready ? "Press Enter to save" : isEvent ? "Needs a day or time" : "Needs a name"}
+              {" · "}
+              <button
+                type="button"
+                onClick={() => {
+                  setForced("ask");
+                  inputRef.current?.focus();
+                }}
+                className="underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                Ask instead
+              </button>
             </span>
             <button
               type="button"

@@ -94,3 +94,52 @@ export function useDeleteItem() {
     onSettled: () => qc.invalidateQueries({ queryKey: ["events"] }),
   });
 }
+
+// ---------- assistant ----------
+
+export type Chip = { id: string; kind: "event" | "task"; title: string; date: string | null; start: string | null; all_day: boolean };
+export type Proposal = {
+  id: number;
+  action: "create" | "update" | "delete";
+  event_id: string | null;
+  body: Record<string, unknown> | null;
+  undo: Record<string, unknown> | null;
+  summary: string;
+};
+export type ChatReply = { reply: string; proposals: Proposal[]; events: Chip[]; remaining: number };
+export type ChatTurn = { role: "user" | "assistant"; text: string };
+
+export function useQuota() {
+  return useQuery({
+    queryKey: ["quota"],
+    queryFn: () => api<{ limit: number; remaining: number }>("/api/chat/quota"),
+    staleTime: 60_000,
+  });
+}
+
+export function useAsk() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (messages: ChatTurn[]) => api<ChatReply>("/api/chat", { method: "POST", body: JSON.stringify({ messages }) }),
+    onSuccess: (r) => qc.setQueryData(["quota"], (q: { limit: number } | undefined) => ({ limit: q?.limit ?? 20, remaining: r.remaining })),
+    onError: (e) => {
+      if (e instanceof ApiError && e.status === 429 && /questions/.test(e.message)) {
+        qc.setQueryData(["quota"], (q: { limit: number } | undefined) => ({ limit: q?.limit ?? 20, remaining: 0 }));
+      }
+    },
+  });
+}
+
+/** Run one confirmed card through the normal events API. Returns how to undo it. */
+export async function applyProposal(p: Proposal): Promise<() => Promise<unknown>> {
+  if (p.action === "create") {
+    const saved = await api<Item>("/api/events", { method: "POST", body: JSON.stringify(p.body) });
+    return () => api(`/api/events/${saved.id}`, { method: "DELETE" });
+  }
+  if (p.action === "update") {
+    await api(`/api/events/${p.event_id}`, { method: "PATCH", body: JSON.stringify(p.body) });
+    return () => api(`/api/events/${p.event_id}`, { method: "PATCH", body: JSON.stringify(p.undo) });
+  }
+  await api(`/api/events/${p.event_id}`, { method: "DELETE" });
+  return () => api("/api/events", { method: "POST", body: JSON.stringify(p.undo) });
+}

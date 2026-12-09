@@ -65,7 +65,7 @@ def ask(db, model, *texts, **kw):
 def test_plain_answer_without_tools(db, owner):
     model = FakeModel(text("Hello!"))
     out = ask(db, model, "hi")
-    assert out == {"reply": "Hello!", "used_tools": [], "proposals": []}
+    assert out == {"reply": "Hello!", "used_tools": [], "proposals": [], "events": []}
 
 
 def test_tool_round_trip(db, owner):

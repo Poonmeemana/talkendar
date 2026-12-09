@@ -235,6 +235,11 @@ def _z(dt: datetime) -> str:
     return dt.astimezone(ZoneInfo("UTC")).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _row_view(ctx: Ctx, row: Event) -> dict:
+    """Chip data for the event a card is about (first occurrence for repeats)."""
+    return ctx.for_model(ev.to_output(row))
+
+
 def _own_row(ctx: Ctx, event_id: Any) -> Event:
     try:
         row = ctx.session.get(Event, uuid.UUID(str(event_id)))
@@ -281,7 +286,7 @@ def propose_create(ctx: Ctx, args: dict) -> dict:
         summary = f"Add task “{title}”" + (f", due {_fmt_day(date.fromisoformat(due))}" if due else "")
         if body["priority"]:
             summary += f", {body['priority']} priority"
-        return {"proposal": {"action": "create", "event_id": None, "body": body, "summary": summary}}
+        return {"proposal": {"action": "create", "event_id": None, "body": body, "summary": summary, "undo": None}}
     if kind != "event":
         raise ToolError("`kind` must be event or task")
 
@@ -316,7 +321,7 @@ def propose_create(ctx: Ctx, args: dict) -> dict:
         summary += f", {_fmt_repeat(repeat)}"
     if cal_id:
         summary += f", in {ctx.calendars.get(cal_id, '')}"
-    return {"proposal": {"action": "create", "event_id": None, "body": body, "summary": summary}}
+    return {"proposal": {"action": "create", "event_id": None, "body": body, "summary": summary, "undo": None}}
 
 
 def propose_update(ctx: Ctx, args: dict) -> dict:
@@ -368,7 +373,10 @@ def propose_update(ctx: Ctx, args: dict) -> dict:
         raise ToolError("nothing to change: give a new title, date or time that differs from the current one")
     _validate(ctx, {**ev.to_input(row), **body})
     summary = said[0] if len(said) == 1 else f"{said[0]}, and move it to {said[1].split(' to ')[-1]}"
-    return {"proposal": {"action": "update", "event_id": str(row.id), "body": body, "summary": summary}}
+    old = ev.to_output(row)
+    undo = {k: old[k] for k in body}  # PATCH back to the current values
+    return {"proposal": {"action": "update", "event_id": str(row.id), "body": body, "summary": summary,
+                         "undo": undo, "event": _row_view(ctx, row)}}
 
 
 def propose_delete(ctx: Ctx, args: dict) -> dict:
@@ -380,8 +388,12 @@ def propose_delete(ctx: Ctx, args: dict) -> dict:
     else:
         when = _fmt_timed(ev.utc(row.start_at).astimezone(ctx.tz), ev.utc(row.end_at).astimezone(ctx.tz))
     what = f"every repeat of “{row.title}”" if row.rrule else f"“{row.title}”"
+    old = ev.to_output(row)
+    undo = {k: old[k] for k in ("kind", "title", "notes", "all_day", "start", "end", "rrule", "due", "priority",
+                                "calendar_id", "timezone")}  # POST to recreate (browser only; never sent to the model)
     return {"proposal": {"action": "delete", "event_id": str(row.id), "body": None,
-                         "summary": f"Delete {what}, {when}" + (f", {_fmt_repeat(row.rrule)}" if row.rrule else "")}}
+                         "summary": f"Delete {what}, {when}" + (f", {_fmt_repeat(row.rrule)}" if row.rrule else ""),
+                         "undo": undo, "event": _row_view(ctx, row)}}
 
 
 TOOLS: dict[str, Callable[[Ctx, dict], dict]] = {

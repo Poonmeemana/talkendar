@@ -119,6 +119,24 @@ all_day, calendar name, recurring, due, priority. No notes, no iCloud ids.
 - The preview must make the mode obvious (event vs. Ask), with a one-tap switch when it guessed wrong.
 - Rejected: a separate Chat screen next to Month (one more tap and screen).
 
+- **Ask-or-add rules (owner, 2026-12-09)**, `lib/ask.ts`, 45 tests:
+  1. ends with "?" → ask; 2. starts with what/which/when/where/who/how/is/are/can → ask;
+  3. summary/summarize → ask; 4. reschedule/delete/cancel/rename → ask;
+  5. do/show/find/list + I/we/you/me/my → ask;
+  6. change/move + the title of an upcoming event (next 60 days) → ask, otherwise event ("change oil sat");
+  7. do/show/find/list otherwise → ask only if the parser found no date/time; 8. everything else → event.
+  The preview has "Ask instead" / "Add as event instead" to override.
+- **Owner additions:** 3+ deletes in one answer become one card that lists every event and needs a second
+  confirm; chips under each answer (events the answer names + events its cards change; max 8) open the
+  event; "N questions left today" with a 20/day cap per owner, counted on the owner's local day, only for
+  answered questions (migration 0005: `users.ask_day`, `ask_count`; `GET /api/chat/quota`).
+- **Done.** `components/assistant.tsx` (conversation, chips, cards), Ask card in `quick-add.tsx`. Cards carry
+  `undo` data (old values for changes, a recreate body for deletes; browser only, never sent to the model), so
+  Confirm shows the usual toast with Undo. Max 10 cards per answer.
+- Verified in a phone-size browser with the real model on a throwaway database of fake events (iCloud off):
+  detection, free days answer, move card → Confirm → Undo, chip opens the event, 4-event delete with second
+  confirm → Undo restores all 4; quota counted down 20 → 17.
+
 ## Step 5 — Parser fallback (small)
 - CLAUDE.md allows the model for low-confidence quick-add input. When the parser can't find a date, the
   preview offers "Read with AI"; it sends only the typed sentence and today's date, and gets back the same

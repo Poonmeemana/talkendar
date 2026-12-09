@@ -167,8 +167,8 @@ def test_cannot_touch_another_users_event(db, setup):
 
 def test_delete(db, setup):
     p = proposal(db, "propose_delete", event_id=setup["gym"])
-    assert p == {"action": "delete", "event_id": setup["gym"], "body": None,
-                 "summary": "Delete “gym”, Fri 11 Dec, 07:00–08:00"}
+    assert {k: p[k] for k in ("action", "event_id", "body", "summary")} == {
+        "action": "delete", "event_id": setup["gym"], "body": None, "summary": "Delete “gym”, Fri 11 Dec, 07:00–08:00"}
 
 
 def test_delete_repeating_says_every_repeat(db, setup):

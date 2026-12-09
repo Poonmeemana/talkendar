@@ -19,7 +19,9 @@ from api.services.owner import user_tz
 MAX_ROUNDS = 4  # model calls per question
 MAX_TURNS = 11  # last 5 exchanges + the new question
 MAX_CHARS = 2000
-MAX_PROPOSALS = 5  # changes suggested per answer
+MAX_PROPOSALS = 10  # changes suggested per answer
+MAX_CHIPS = 8  # events shown under an answer
+DAILY_LIMIT = 20  # questions per owner per local day
 CALL_CAP_S = 4.0  # longest single model call
 MIN_CALL_S = 1.5  # don't start a model call with less time than this left
 CUT_SHORT = "That took too long, so the answer was cut short. Try a narrower question."
@@ -81,6 +83,10 @@ def chat(session: Session, user_id: uuid.UUID, messages: list, model: Model, now
     start = clock()
     used: list[str] = []
     proposals: list[dict] = []
+    seen: list[dict] = []  # every event the tools showed the model, in order
+
+    def done(reply: str) -> dict:
+        return {"reply": reply, "used_tools": used, "proposals": proposals, "events": chips(reply, seen, proposals)}
 
     def ask() -> dict:
         retried = False
@@ -98,24 +104,26 @@ def chat(session: Session, user_id: uuid.UUID, messages: list, model: Model, now
     for _ in range(MAX_ROUNDS):
         reply = ask()
         if not reply:
-            return {"reply": CARDS_READY if proposals else CUT_SHORT, "used_tools": used, "proposals": proposals}
+            return done(CARDS_READY if proposals else CUT_SHORT)
         parts = reply.get("parts") or []
         calls = [p["functionCall"] for p in parts if isinstance(p, dict) and p.get("functionCall")]
         if not calls:
             text = "".join(p.get("text", "") for p in parts if isinstance(p, dict) and not p.get("thought"))
             text = text.strip().lstrip(".:,;").strip()
-            return {"reply": text or NO_ANSWER, "used_tools": used, "proposals": proposals}
+            return done(text or NO_ANSWER)
         contents.append({"role": "model", "parts": parts})  # sent back unchanged (keeps thought signatures)
         responses = []
         for c in calls:
             name = c.get("name", "")
             used.append(name)
             result = tools.run(session, user_id, name, c.get("args") or {}, today=today)
+            seen.extend(_items_in(result))
             if "proposal" in result:
                 if len(proposals) >= MAX_PROPOSALS:
                     result = {"error": f"at most {MAX_PROPOSALS} changes per answer"}
                 else:
                     proposals.append({"id": len(proposals) + 1, **result["proposal"]})
+                    # the model sees only the summary (bodies and undo data stay in the browser)
                     result = {"proposal": len(proposals), "summary": result["proposal"]["summary"],
                               "status": "shown to the owner with Confirm / Cancel; nothing is saved until they confirm"}
             response = {"name": name, "response": result}
@@ -123,7 +131,51 @@ def chat(session: Session, user_id: uuid.UUID, messages: list, model: Model, now
                 response["id"] = c["id"]
             responses.append({"functionResponse": response})
         contents.append({"role": "user", "parts": responses})
-    return {"reply": CARDS_READY if proposals else CUT_SHORT, "used_tools": used, "proposals": proposals}
+    return done(CARDS_READY if proposals else CUT_SHORT)
+
+
+def _items_in(result: dict) -> list[dict]:
+    out = []
+    for value in result.values():
+        if isinstance(value, list):
+            out += [v for v in value if isinstance(v, dict) and "id" in v and "title" in v]
+    return out
+
+
+def _chip(item: dict) -> dict:
+    day = item.get("date") or (item.get("due") or "")[:10] or None
+    return {"id": item["id"], "kind": item["kind"], "title": item["title"], "date": day,
+            "start": item.get("start"), "all_day": bool(item.get("all_day"))}
+
+
+def chips(reply: str, seen: list[dict], proposals: list[dict]) -> list[dict]:
+    """Events to show under the answer: the ones it names, plus the ones its cards change."""
+    text = reply.casefold()
+    picked = [i for i in seen if i["title"].strip() and i["title"].casefold() in text]
+    picked += [p["event"] for p in proposals if p.get("event")]
+    out, keys = [], set()
+    for item in picked:
+        chip = _chip(item)
+        key = (chip["id"], chip["date"])
+        if key not in keys:
+            keys.add(key)
+            out.append(chip)
+    return out[:MAX_CHIPS]
+
+
+def local_day(now: datetime, tz_name: str):
+    return now.astimezone(ZoneInfo(tz_name)).date()
+
+
+def remaining(user, now: datetime) -> int:
+    used = user.ask_count if user.ask_day == local_day(now, user.timezone) else 0
+    return max(DAILY_LIMIT - used, 0)
+
+
+def count_question(user, now: datetime) -> None:
+    today = local_day(now, user.timezone)
+    user.ask_count = (user.ask_count if user.ask_day == today else 0) + 1
+    user.ask_day = today
 
 
 def daily_reset(now: datetime, tz_name: str) -> str:

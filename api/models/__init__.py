@@ -40,6 +40,10 @@ class User(Timestamps, Base):
     failed_logins: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+    # Assistant: questions asked on ask_day (owner's local day); capped per day.
+    ask_day: Mapped[date | None] = mapped_column(Date)
+    ask_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
 
 class Calendar(Timestamps, Base):
     """An iCloud calendar (or a local one before it is linked)."""
