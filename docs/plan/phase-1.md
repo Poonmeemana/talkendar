@@ -66,3 +66,14 @@ for the visible range, every query filtered by `user_id`.
 
 ## Step 5 — Deploy and verify with the iPhone
 - Vercel env vars set by the owner; production deploy; repeat the Phase 0 iPhone checks through the UI.
+
+### Step 5 result (2026-12-09)
+- **Done.** Deployed to production in two stages. First without iCloud credentials, verified logged out:
+  every page 307 to /login; every /api/* route 401 except /api/health, /api/auth/login, /api/auth/logout;
+  a forged cookie gets 401; 5 wrong passwords, then 429 with Retry-After ~15 min.
+- Then iCloud credentials added and redeployed. Sync ran from the owner's browser (all 3 calendars have tokens).
+- Owner's iPhone checklist passed: Add to Home Screen, quick add, Undo, event in iPhone Calendar, rename on
+  the iPhone pulled back, delete removed it from the iPhone, last-picked calendar remembered.
+- Vercel Production env: APP_PASSWORD, SESSION_SECRET, DATABASE_URL_POOLED, ICLOUD_USERNAME, ICLOUD_APP_PASSWORD
+  (OWNER_USER_ID / TIMEZONE use the built-in defaults).
+
