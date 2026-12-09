@@ -42,6 +42,11 @@ Facts checked on Google's docs (2026-12-09; ai.google.dev now redirects to aistu
   stateless (the browser sends the conversation; nothing is stored at Google between calls, unlike the
   Interactions API's `previous_interaction_id`). No SDK.
 
+- Free-tier limits for `gemini-3.5-flash-lite` (AI Studio, owner's project, 2026-12-09): 15 requests/min,
+  250K tokens/min, 500 requests/day (resets midnight Pacific = 15:00 Bangkok). A question takes ~2–4
+  requests, so ~125–250 questions a day; no daily counter needed. On 429, say whether it's the per-minute
+  or the daily limit.
+
 ## Step 1 — Calendar tools (plain Python, no AI)
 Deterministic answers come from code, not from the model. Each tool takes local dates in the owner's
 timezone and returns small JSON built by one serializer, `for_model(item)`: id, kind, title, start, end,
