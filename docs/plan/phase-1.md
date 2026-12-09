@@ -1,0 +1,45 @@
+# Phase 1 — type it, see it on the iPhone
+
+Goal: type one English sentence, confirm, and the event is in Talkendar and on the iPhone; events added
+or changed on the iPhone show up in Talkendar. Tasks stay in Talkendar only (no iCloud).
+The chat assistant (Gemini) is Phase 2.
+
+Rules that shape it (CLAUDE.md): every request < 10 s, no background workers, sync on demand
+(push on save; pull on app open and every 2 min while open), UTC storage, RRULE rows expanded only
+for the visible range, every query filtered by `user_id`.
+
+## Step 1 — Events API (no accounts needed)
+- `GET /api/events?start=&end=` → occurrences in the range (all-day by local date, timed by UTC);
+  recurring rows expanded with `dateutil.rrule` in the event's `timezone`. Excludes soft-deleted rows.
+- `POST /api/events`, `PATCH /api/events/{id}`, `DELETE /api/events/{id}` (soft delete) for events and tasks;
+  input shape = the parser's output. Pydantic validation mirrors the DB check constraint.
+- Every query scoped to `request.state.user_id`; another user's id → 404.
+- Tests: CRUD, range filtering, all-day vs timed edges, weekly BYDAY expansion across the range,
+  user isolation.
+- **Done.** `GET /api/events?from=YYYY-MM-DD&to=YYYY-MM-DD` takes local dates (user timezone, `to` exclusive,
+  max 400 days). Code: `api/routes/events.py`, `api/services/events.py`. Verified read-only on Neon.
+
+## Step 2 — Push to iCloud on save
+- `api/services/caldav_sync.py`: event row ↔ iCalendar VEVENT (UTC times, all-day DATE values, RRULE, UID).
+- On create/update/delete of an *event* (not a task): PUT/DELETE on the calendar's stored URL,
+  store `icloud_href` / `icloud_etag`; use `If-Match` etag so an iPhone edit is not overwritten blindly.
+- Calendar list stored once in `calendars` (URL on the account's own host, e.g. `p51-caldav.icloud.com`),
+  so a save is one CalDAV call (~1–3 s), not discovery + call.
+- If iCloud fails, the row is still saved and marked "not synced"; the next sync retries.
+- Tests: ICS round-trip (timed, all-day, recurring, Thai titles); push logic against a fake CalDAV client.
+
+## Step 3 — Pull from iCloud
+- `POST /api/sync`: for each calendar, fetch changes since `calendars.sync_token`; insert/update rows by UID,
+  soft-delete removed ones; retry unsynced local rows. First run imports the visible window only.
+- Time budget: stop before ~8 s and return `more: true`; the client calls again.
+- Conflict rule: newest change wins by `LAST-MODIFIED` / our `updated_at`.
+- Tests against a fake CalDAV client + one manual check with the real iPhone.
+
+## Step 4 — UI (look to be agreed with the owner first)
+- Quick-add box: type → live parser preview ("Thu 23 Dec, 14:00–15:00, ที่ทำงาน") → Enter to save.
+  Low-confidence input asks for a date instead of guessing (LLM fallback comes in Phase 2).
+- Calendar view + edit/delete; calendar picker (default calendar remembered).
+- TanStack Query; sync on open and every 2 min while the tab is visible.
+
+## Step 5 — Deploy and verify with the iPhone
+- Vercel env vars set by the owner; production deploy; repeat the Phase 0 iPhone checks through the UI.

@@ -3,7 +3,6 @@
 Every /api/* path needs a valid login cookie except PUBLIC below (checked in middleware, so new
 routes, /api/docs and unknown paths are covered automatically).
 """
-from collections.abc import Iterator
 from datetime import datetime, timezone
 
 from fastapi import Depends, FastAPI, Request, Response
@@ -12,21 +11,19 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session, sessionmaker
 
 from api.db import default_sessionmaker
+from api.deps import get_session
+from api.routes import events
 from api.services import auth
 
 app = FastAPI(title="Talkendar API", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
 app.state.sessionmaker = None  # tests swap in their own
 
 PUBLIC = {"/api/health", "/api/auth/login", "/api/auth/logout"}
+app.include_router(events.router)
 
 
 def sessions() -> sessionmaker[Session]:
     return app.state.sessionmaker or default_sessionmaker()
-
-
-def get_session() -> Iterator[Session]:
-    with sessions()() as session:
-        yield session
 
 
 def now() -> datetime:

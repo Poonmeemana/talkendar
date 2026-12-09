@@ -9,3 +9,5 @@ python-dotenv==1.2.4
 # iCloud CalDAV sync (stack choice in CLAUDE.md)
 caldav==3.7.0
 icalendar==7.3.3
+# expands RRULEs for the visible range (already a caldav/icalendar dependency)
+python-dateutil==4.0.0
