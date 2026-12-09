@@ -166,3 +166,22 @@ def test_app_falls_back_to_direct_url(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@ep-x.neon.tech/db")
     monkeypatch.delenv("DATABASE_URL_POOLED", raising=False)
     assert app_database_url() == "postgresql+psycopg://u:p@ep-x.neon.tech/db"
+
+
+def test_migration_0002_gives_existing_users_their_own_session_key(tmp_path):
+    url = f"sqlite:///{(tmp_path / 'm2.db').as_posix()}"
+    cfg = Config(str(ROOT / "alembic.ini"))
+    cfg.set_main_option("script_location", str(ROOT / "alembic"))
+    cfg.set_main_option("sqlalchemy.url", url)
+    command.upgrade(cfg, "0001")
+    engine = create_engine(url)
+    from sqlalchemy import text
+    with engine.begin() as conn:
+        for uid in (OWNER, uuid.uuid4()):
+            conn.execute(text("INSERT INTO users (id, timezone) VALUES (:id, 'Asia/Bangkok')"), {"id": uid.hex})
+    command.upgrade(cfg, "head")
+    with engine.connect() as conn:
+        keys = [r[0] for r in conn.execute(text("SELECT session_key FROM users"))]
+        failed = [r[0] for r in conn.execute(text("SELECT failed_logins FROM users"))]
+    assert len(keys) == 2 and all(len(k) == 64 for k in keys) and keys[0] != keys[1]
+    assert failed == [0, 0]

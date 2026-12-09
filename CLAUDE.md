@@ -5,6 +5,7 @@ A web calendar you talk to. Adding an event on the iPhone takes too many taps; h
 ## Scope (current)
 - **Single user** (the owner). No login system and no stored passwords yet: iCloud Apple ID + app-specific password come from `.env`.
 - **Multi-user later without a rewrite:** every table has a `user_id` column, and every query filters by it. For now it is a fixed owner id from `.env`.
+- **Login:** one password (`APP_PASSWORD`) + signed 90-day cookie (`tk_session`, key `SESSION_SECRET` + per-user `session_key`). FastAPI middleware guards every `/api/*` except `/api/health`, `/api/auth/login`, `/api/auth/logout`; `proxy.ts` guards pages by asking `/api/auth/check`. New API routes are protected automatically.
 - **English input only.** No Thai parsing, no Buddhist-era years.
 
 ## Stack (do not change without asking)

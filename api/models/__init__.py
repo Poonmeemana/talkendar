@@ -1,9 +1,11 @@
 """SQLAlchemy models. Every table except `users` has a non-null user_id (multi-user later)."""
+import secrets
 import uuid
 from datetime import date, datetime
 
 from sqlalchemy import (
-    Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, MetaData, String, Text, UniqueConstraint, Uuid, false, func,
+    Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, MetaData, String, Text, UniqueConstraint, Uuid, false,
+    func,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -32,6 +34,11 @@ class User(Timestamps, Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     email: Mapped[str | None] = mapped_column(String(320), unique=True)
     timezone: Mapped[str] = mapped_column(String(64), default="Asia/Bangkok", server_default="Asia/Bangkok")
+
+    # Login: random key mixed into every cookie signature; replacing it logs out all devices.
+    session_key: Mapped[str] = mapped_column(String(64), default=lambda: secrets.token_hex(32))
+    failed_logins: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Calendar(Timestamps, Base):

@@ -1,7 +1,5 @@
 """Database engine and sessions. DATABASE_URL comes from .env locally and from Vercel env vars."""
 import os
-from collections.abc import Iterator
-
 from dotenv import load_dotenv
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -36,10 +34,8 @@ def make_engine(raw: str | None = None) -> Engine:
 _sessionmaker: sessionmaker[Session] | None = None
 
 
-def get_session() -> Iterator[Session]:
-    """FastAPI dependency: one session per request."""
+def default_sessionmaker() -> sessionmaker[Session]:
     global _sessionmaker
     if _sessionmaker is None:
         _sessionmaker = sessionmaker(make_engine(app_database_url()), expire_on_commit=False)
-    with _sessionmaker() as session:
-        yield session
+    return _sessionmaker
