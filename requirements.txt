@@ -6,3 +6,6 @@ alembic==1.20.1
 psycopg[binary]==3.3.10
 # loads .env in local dev (Vercel injects env vars itself)
 python-dotenv==1.2.4
+# iCloud CalDAV sync (stack choice in CLAUDE.md)
+caldav==3.7.0
+icalendar==7.3.3
