@@ -81,6 +81,57 @@ Everything else is a new event or task.
 
 - **Answers** come from a Gemini model (free tier) that calls calendar tools: list events, search by title, free days, free time slots, and a summary of a period. The tools compute the facts; the model only words the answer.
 
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph Browser["Browser (iPhone or laptop)"]
+    QA["Quick add box<br/>lib/parser.ts: chrono-node + rules"]
+    UI["Next.js pages<br/>TanStack Query cache"]
+  end
+  subgraph Vercel["Vercel, region sin1"]
+    WEB["web: Next.js<br/>proxy.ts checks login"]
+    API["api: FastAPI<br/>cookie check on every /api route"]
+  end
+  DB[("PostgreSQL on Neon")]
+  IC["iCloud CalDAV<br/>(iPhone Calendar)"]
+  GM["Gemini API<br/>function calling"]
+
+  QA -- "parsed event" --> UI
+  UI -- "pages" --> WEB
+  UI -- "/api/events, /api/sync, /api/chat" --> API
+  API -- "SQLAlchemy" --> DB
+  API -- "push on save, pull on open + every 2 min" --> IC
+  API -- "event titles and times only" --> GM
+```
+
+Three paths through the system:
+
+1. **Quick add.** The sentence is parsed in the browser on every keystroke, with no server call, so the preview is instant. Enter sends the parsed event to `POST /api/events`, which saves it in PostgreSQL and pushes it to iCloud in the same request. If iCloud can't be reached, the event stays pending and the next sync pushes it.
+2. **Sync.** When the app opens, and every 2 minutes while it's open, `POST /api/sync` pulls iPhone changes using CalDAV sync tokens, so only changed events are fetched, and pushes anything still pending. An event edited on both sides is never overwritten blindly: iCloud answers `412` and the pull resolves it.
+3. **Ask.** A question goes to `POST /api/chat`. The assistant loop lets Gemini call calendar tools (at most 4 model calls per question). The tools are plain code that query the database and do the counting. A change comes back as a card, and nothing is saved until you tap Confirm:
+
+```mermaid
+sequenceDiagram
+  actor You
+  participant Web as Browser
+  participant API as FastAPI /api/chat
+  participant G as Gemini
+  participant T as Calendar tools
+  You->>Web: "move my dentist to 4pm"
+  Web->>API: question + last 5 exchanges
+  API->>G: question + tool list
+  G->>API: call search_events("dentist")
+  API->>T: run the query (titles and times only)
+  T-->>API: Dentist, Fri 14:00-15:00
+  API->>G: tool result
+  G->>API: propose the move
+  API-->>Web: answer + change card (nothing saved)
+  You->>Web: Confirm
+  Web->>API: PATCH /api/events/{id} (the normal events API)
+  API-->>Web: saved, then pushed to iCloud
+```
+
 ## Stack
 
 | Part | Choice |
@@ -139,10 +190,44 @@ Keep secrets in `.env` (never committed) and in Vercel's environment variables. 
 
 ## Tests
 
+**429 automated tests:** 261 backend tests (pytest) and 168 frontend tests (Vitest).
+
 ```bash
-.venv/Scripts/python -m pytest   # backend: API, login, sync (fake iCloud), assistant (scripted fake model)
-npm test                         # frontend: sentence parser (60+ phrases), ask-or-add rules, calendar helpers
+.venv/Scripts/python -m pytest              # backend, about 10 s
+npm test                                    # frontend, about 3 s
+.venv/Scripts/python -m pytest tests/test_pull.py -v   # one backend file
+npx vitest run tests/parser.test.ts                    # one frontend file
 ```
+
+How they stay fast and offline:
+
+- Each backend test gets a fresh **in-memory SQLite** database built from the models (`tests/conftest.py`), so no Neon connection is needed.
+- The test setup removes the iCloud and Gemini keys, so a test can never reach the real services. Sync tests use a fake iCloud server; assistant tests use a scripted fake model.
+- Frontend parser tests fix "now" to Wednesday 9 Dec 2026, 10:00 in Bangkok, so phrases like `by Fri` give the same answer every day.
+
+| Backend file | Tests | Covers |
+|---|---:|---|
+| `test_events.py` | 43 | Events API: create, edit and delete events and tasks, all-day and timed, validation |
+| `test_agent.py` | 40 | Assistant loop with a scripted fake model: tool calls, round limit, history |
+| `test_proposals.py` | 31 | Suggested changes: checked like real edits, nothing written until Confirm |
+| `test_caldav_sync.py` | 29 | Converting events to iCalendar, pushing to iCloud |
+| `test_auth.py` | 28 | Password check, signed cookie, expiry, tampering, lockout after failed logins |
+| `test_agent_tools.py` | 27 | Calendar tools (list, search, free days, free slots, summary): plain code, no AI |
+| `test_pull.py` | 25 | Pulling iPhone changes: first import, sync tokens, time zones, deletions |
+| `test_models.py` | 21 | Database models: every table has `user_id`, invalid rows rejected |
+| `test_chat_extras.py` | 16 | Daily question cap, event chips under answers, Undo data on cards |
+| `test_health.py` | 1 | Health endpoint |
+
+| Frontend file | Tests | Covers |
+|---|---:|---|
+| `parser.test.ts` | 77 | The quick-add parser: DD/MM dates, times, repeats, tasks, priority, titles |
+| `ask.test.ts` | 45 | Ask-or-add rules (is this sentence a question?) |
+| `calendar.test.ts` | 28 | Date helpers: time zones, week strip, month grid, all-day events |
+| `auth.test.ts` | 14 | `proxy.ts`: redirects to /login, cookie check |
+| `conversation.test.ts` | 3 | Pairing questions with answers in the chat history |
+| `smoke.test.ts` | 1 | Test setup works |
+
+Backend tests run on SQLite while production uses PostgreSQL, so a PostgreSQL-only problem in a migration would not be caught by them.
 
 Tests never contact iCloud or Google. To try the real model without sending your calendar, `scripts/assistant_fake_check.py "question"` asks Gemini about fake events in a throwaway database; `scripts/gemini_smoke_test.py` checks the key with one fake tool call.
 
